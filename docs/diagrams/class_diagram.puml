@@ -1,0 +1,90 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam roundcorner 8
+skinparam shadowing false
+
+class User {
+    + String user_id [PK]
+    + String email [UNIQUE]
+    + String full_name
+    + String login_method
+    + String password_hash
+    + String user_role
+    + Boolean is_email_verified
+    + DateTime created_at
+    + List<MultiChannel_Scan> scans
+    --
+    + verify_password(plain_pw: str): bool
+    + create_jwt_token(expires_delta): str
+    + to_dict(): Dict
+}
+
+class MultiChannel_Scan {
+    + String scan_id [PK]
+    + String user_id [FK]
+    + String scan_channel
+    + String input_text
+    + Float risk_score
+    + String risk_tier
+    + String scam_category
+    + String message_language
+    + JSON email_header_report
+    + JSON link_reports
+    + JSON risk_factors
+    + String qr_decoded_url
+    + DateTime scanned_at
+    --
+    + to_dict(): Dict
+    + get_remediation_playbook(): List
+}
+
+class LinkThreat_Analyzer {
+    + String url
+    + String domain
+    + Integer domain_age_days
+    + Float randomness_score
+    + Boolean is_shortener
+    + Boolean suspicious_tld
+    --
+    + check_randomness(): float
+    + query_domain_age(): Tuple
+    + detect_mismatch(): bool
+    + check_shortener(): bool
+}
+
+class Email_Header_Parser {
+    + String from_header
+    + String spf_status
+    + String dmarc_status
+    --
+    + parse_headers(): Dict
+    + detect_spoofing(): bool
+    + verify_headers(): Dict
+}
+
+class Incident_Report <<document>> {
+    + String scan_id
+    + String file_name
+    + String risk_tier
+    + DateTime created_at
+    --
+    + get_evidence_factors(): List
+    + generate_playbook(): List
+    + generate_pdf(): bytes
+}
+
+class Admin {
+    - String email
+    --
+    + get_all_users(): List
+    + get_all_scans(): List
+    + get_system_stats(): Dict
+    + export_reports(): bytes
+}
+
+User "1" --> "*" MultiChannel_Scan : owns >
+MultiChannel_Scan "1" --> "*" LinkThreat_Analyzer : analyzes >
+MultiChannel_Scan ..> Email_Header_Parser : validates >
+MultiChannel_Scan ..> Incident_Report : generates >
+Admin ..> Incident_Report : exports >
+@enduml

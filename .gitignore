@@ -1,0 +1,77 @@
+# ==============================================================================
+# ThreatScan AI — Git Ignore Configuration
+# ==============================================================================
+
+# 1. Environment Variables & Secret Credentials (NEVER COMMITTED)
+.env
+*.env
+backend/.env
+frontend/.env.local
+
+# 2. Live SQLite Database Files & Backups (NEVER COMMITTED)
+# New installations automatically initialize a fresh, clean database on first run.
+*.db
+*.db.bak
+*.sqlite
+*.sqlite3
+backend/threatscan.db
+backend/threatscan.db.bak
+
+# 3. Python Virtual Environments & Bytecode Caches
+venv/
+.venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+*.pytest_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist-info/
+
+# 4. Node & Dependency Packages
+node_modules/
+.npm/
+
+# 5. Build Artifacts
+# IMPORTANT: frontend/dist/ is intentionally whitelisted so that serve_frontend.py
+# and the 1-click Windows launchers run out-of-the-box without requiring Node.js.
+build/
+.parcel-cache/
+!frontend/dist/
+!frontend/dist/**
+
+# 6. Operating System Specific Files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# 7. IDE & Editor Workspaces
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 8. Temporary Logs & Test Dumps
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# 9. Large Binary Model Checkpoints (Production models are stored as JSON)
+*.pt
+*.bin
+*.safetensors
+*.pkl
+*.onnx
+
+# 10. Local Academic Submission Materials (Preserved locally, excluded from repository)
+Documentation/*.pdf
+Documentation/*.docx
+Documentation/*.pptx
+Documentation/*.jpeg
+Documentation/source/

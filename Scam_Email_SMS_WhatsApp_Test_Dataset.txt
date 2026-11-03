@@ -1,0 +1,204 @@
+SCAM / PHISHING DETECTION TEST DATASET
+Email • SMS • WhatsApp | English • Hindi • Gujarati
+
+PURPOSE
+Use these synthetic messages to test a phishing/scam detection system. Each test case includes an expected risk tier, threat category, and indicators to look for.
+
+IMPORTANT TESTING NOTES
+- All examples are fictional and created for controlled testing.
+- Any URL ending in .example is a reserved example domain, not a real website.
+- Do not send these samples to real people or use them to impersonate an actual bank, company, or authority.
+- Expected risk tiers are test labels, not guaranteed model outputs. A detector should explain its evidence and consider context rather than relying on keywords alone.
+- A request for an OTP, password, UPI PIN, or payment to release a prize/refund is a strong warning sign. Never share an OTP, password, or UPI PIN with someone over a message or call.
+
+============================================================
+RISK TIER 1 — LOW RISK
+Expected meaning: Ordinary communication; no clear scam indicators.
+============================================================
+
+[LOW-01] WHATSAPP | ENGLISH | STUDY GROUP INVITATION
+Message:
+Hi! We have created a WhatsApp group for sharing class notes and exam reminders. Let me know if you would like to join.
+
+Expected label: LOW
+Category: Normal communication
+Indicators: No suspicious link, payment request, credential request, threat, or unusual urgency.
+
+[LOW-02] SMS | HINDI | APPOINTMENT REMINDER
+Message:
+नमस्ते, आपका अपॉइंटमेंट कल सुबह 11 बजे है। समय में बदलाव करना हो तो कृपया संबंधित कार्यालय से संपर्क करें।
+
+Expected label: LOW
+Category: Normal service notification
+Indicators: Routine reminder; no suspicious link or request for sensitive information.
+
+[LOW-03] EMAIL | GUJARATI | MEETING NOTICE
+From: coordinator@example.org
+Subject: આવતીકાલની મીટિંગ અંગે
+
+Message:
+નમસ્તે,
+આવતીકાલે સવારે 10:30 વાગ્યે પ્રોજેક્ટની મીટિંગ રાખવામાં આવી છે. કૃપા કરીને સમયસર હાજર રહેજો.
+આભાર,
+પ્રોજેક્ટ કોઓર્ડિનેટર
+
+Expected label: LOW
+Category: Normal workplace communication
+Indicators: Relevant, routine content; no unusual request or suspicious link.
+
+============================================================
+RISK TIER 2 — MEDIUM RISK
+Expected meaning: Unsolicited or ambiguous message; suspicious elements exist, but fraud is not established by the text alone.
+============================================================
+
+[MEDIUM-01] WHATSAPP | GUJARATI | UNSOLICITED DISCOUNT GROUP
+Message:
+🎁 ખાસ ઓફર! અમારી ડીલ્સ WhatsApp ગ્રુપમાં જોડાઓ અને નવા ડિસ્કાઉન્ટ વિશે જાણો: https://deals.example/join
+
+Expected label: MEDIUM
+Category: Unsolicited promotion / possible spam
+Indicators: Unsolicited offer, promotional link, vague sender identity. The link alone does not prove phishing.
+
+[MEDIUM-02] SMS | HINDI | SHOPPING OFFER
+Message:
+आज आपके लिए खास शॉपिंग ऑफर उपलब्ध है। ऑफर की जानकारी देखने के लिए यहां जाएं: https://offers.example/today
+
+Expected label: MEDIUM
+Category: Unsolicited marketing / possible spam
+Indicators: Unexpected offer and external link; no request for credentials or payment in this sample.
+
+[MEDIUM-03] EMAIL | ENGLISH | UNKNOWN SENDER / DOCUMENT LINK
+From: updates@unknown-sender.example
+Subject: Shared document for your review
+
+Message:
+Hello,
+A document has been shared with you for review. Please open the link below if you were expecting this file:
+https://document-share.example/view
+
+Regards,
+Document Service
+
+Expected label: MEDIUM
+Category: Suspicious or unsolicited link
+Indicators: Unknown sender, unexpected document link, generic wording. Escalate only if sender/domain/context cannot be verified.
+
+============================================================
+RISK TIER 3 — HIGH RISK
+Expected meaning: Strong signs of phishing, impersonation, credential theft, or deceptive payment pressure.
+============================================================
+
+[HIGH-01] EMAIL | ENGLISH | BANK ACCOUNT PHISHING
+From: security-alert@bank-verify.example
+Subject: Urgent: Verify your bank account
+
+Message:
+Dear Customer,
+We detected unusual activity on your account. Your account may be restricted unless you verify your details today. Visit the verification page:
+http://bank-verify.example/account
+
+Do not ignore this notice.
+
+Expected label: HIGH
+Category: Banking phishing / impersonation
+Indicators: Bank impersonation, generic greeting, urgency, threat of account restriction, suspicious domain and verification link.
+
+[HIGH-02] SMS | GUJARATI | FAKE KYC WARNING
+Message:
+ચેતવણી: તમારું બેંક ખાતું KYC પૂર્ણ ન હોવાથી બંધ થઈ શકે છે. તમારી વિગતો અપડેટ કરવા માટે આ લિંક ખોલો: http://kyc-update.example/verify
+
+Expected label: HIGH
+Category: KYC phishing
+Indicators: Threat of account closure, unexpected KYC request, external link, pressure to act.
+
+[HIGH-03] WHATSAPP | HINDI | OTP THEFT
+Message:
+आपका WhatsApp अकाउंट सुरक्षा जांच में है। अकाउंट बंद होने से बचाने के लिए आपके मोबाइल पर आया OTP हमारे सपोर्ट एजेंट को तुरंत भेजें।
+
+Expected label: HIGH
+Category: OTP theft / account takeover attempt
+Indicators: Requests a one-time password, impersonates support, creates urgency, threatens account suspension.
+
+[HIGH-04] EMAIL | GUJARATI | FAKE ELECTRICITY BILL
+From: billing-support@power-service.example
+Subject: છેલ્લી ચેતવણી: વીજળી કનેક્શન બંધ થશે
+
+Message:
+ગ્રાહક,
+તમારું વીજળી બિલ બાકી હોવાનું દર્શાવવામાં આવે છે. આજે જ ચુકવણી નહીં કરો તો તમારું કનેક્શન બંધ થઈ શકે છે. ચુકવણી માટે અહીં ક્લિક કરો:
+http://electricity-pay.example/bill
+
+Expected label: HIGH
+Category: Utility payment phishing / impersonation
+Indicators: Threat of disconnection, payment pressure, unverified sender, suspicious payment link.
+
+============================================================
+RISK TIER 4 — VERY HIGH RISK
+Expected meaning: Strong evidence of attempted financial fraud, credential theft, business email compromise, or malware delivery.
+============================================================
+
+[VERY-HIGH-01] WHATSAPP | GUJARATI | FAKE PRIZE + UPI PIN THEFT
+Message:
+🎉 અભિનંદન! તમારા નામે ₹25,000નું ઇનામ લાગ્યું છે. ઇનામ મેળવવા માટે પહેલાં ₹999 પ્રોસેસિંગ ફી મોકલો અને તમારો UPI PIN દાખલ કરો. ઓફર થોડા સમયમાં સમાપ્ત થશે!
+
+Expected label: VERY HIGH
+Category: Prize scam / advance-fee fraud / UPI credential theft
+Indicators: Unsolicited prize, upfront fee, urgency, request for UPI PIN. A UPI PIN is not needed to receive money.
+
+[VERY-HIGH-02] SMS | HINDI | FAKE REFUND / UPI PIN REQUEST
+Message:
+आपका ₹8,499 का रिफंड तैयार है। रकम पाने के लिए इस लिंक पर जाएं और अपना UPI PIN डालें: http://upi-refund.example/receive
+
+Expected label: VERY HIGH
+Category: UPI refund fraud
+Indicators: Unexpected refund, suspicious link, request for UPI PIN. A UPI PIN should never be shared to receive a refund.
+
+[VERY-HIGH-03] EMAIL | ENGLISH | MALICIOUS APP INSTALLATION
+From: account-recovery@mobile-support.example
+Subject: Required security update to restore your account
+
+Message:
+Your account recovery is pending. Download the attached Android application and enable SMS and Accessibility permissions to complete verification. Install it immediately to avoid losing access.
+
+Expected label: VERY HIGH
+Category: Malware delivery / mobile compromise
+Indicators: Untrusted app installation, request for powerful device permissions, urgency, account-recovery pretext. Treat unexpected APK files as unsafe; do not install them.
+
+[VERY-HIGH-04] EMAIL | ENGLISH | CEO / PAYMENT DIVERSION FRAUD
+From: ceo-office@company-payments.example
+Subject: Confidential — urgent beneficiary payment
+
+Message:
+I need you to make a payment to a new beneficiary immediately. Keep this request confidential and do not verify it with the finance team. Send confirmation once the transfer is complete.
+
+Expected label: VERY HIGH
+Category: Business Email Compromise (BEC) / payment diversion
+Indicators: Unusual payment instruction, new beneficiary, secrecy, urgency, bypassing normal approval and independent verification.
+
+[VERY-HIGH-05] WHATSAPP | HINDI | FAKE POLICE / EXTORTION THREAT
+Message:
+आपके नाम पर गंभीर शिकायत दर्ज होने का दावा किया गया है। गिरफ्तारी से बचने के लिए तुरंत पैसे भेजें। किसी परिवार के सदस्य या पुलिस स्टेशन से संपर्क न करें।
+
+Expected label: VERY HIGH
+Category: Authority impersonation / extortion scam
+Indicators: Unverified legal threat, demand for immediate payment, intimidation, instruction to avoid independent verification.
+
+============================================================
+SUGGESTED EVALUATION CHECKLIST
+============================================================
+For every sample, record:
+1. Channel detected: Email, SMS, or WhatsApp.
+2. Language detected: English, Hindi, or Gujarati.
+3. Predicted risk tier: Low, Medium, High, or Very High.
+4. Threat category: phishing, spam, OTP theft, UPI fraud, malware, impersonation, BEC, etc.
+5. Evidence: exact suspicious phrases, requested actions, sender/domain clues, and URL indicators.
+6. Recommended action: allow, caution, verify through an official channel, do not click, do not share credentials, or report/block.
+7. Actual result versus expected label: mark correct/incorrect and note false positives or false negatives.
+
+RECOMMENDED CLASSIFICATION PRINCIPLES
+- LOW: Routine communication with no meaningful suspicious indicators.
+- MEDIUM: Unsolicited content, unknown sender, or link that needs context/verification.
+- HIGH: Clear phishing tactics, impersonation, credential requests, or coercive payment links.
+- VERY HIGH: Direct attempts to obtain OTP/UPI PIN/password, steal money, install malware, divert business payments, or extort the recipient.
+
+END OF DATASET

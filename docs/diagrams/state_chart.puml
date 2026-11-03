@@ -1,0 +1,64 @@
+@startuml
+skinparam roundcorner 8
+skinparam shadowing false
+
+[*] --> IDLE : Platform initialized
+
+state IDLE {
+    IDLE : Waiting for user interaction
+}
+
+IDLE --> AUTHENTICATING : User requests login
+state AUTHENTICATING {
+    AUTHENTICATING : Verifying password or dispatching 6-digit OTP
+}
+AUTHENTICATING --> AuthenticationError : Invalid password / expired OTP
+AuthenticationError --> IDLE : Error shown, retry permitted
+AUTHENTICATING --> IDLE : Successful authentication (JWT issued)
+
+IDLE --> VALIDATING_INPUT : Content staged for scan
+state VALIDATING_INPUT {
+    VALIDATING_INPUT : Checking channel format & payload length
+}
+VALIDATING_INPUT --> PayloadValidationError : Empty text / unreadable QR / unsupported file
+PayloadValidationError --> IDLE : Validation alert shown
+VALIDATING_INPUT --> SCANNING : Payload validated
+
+state SCANNING {
+    state "Multi-Channel Extraction & QR Decoding" as S1
+    state "Multilingual Text Intent Classification" as S2
+    state "Domain Age & Link Forensic Analysis" as S3
+    state "XGBoost Machine Learning Scoring" as S4
+    state "Multi-Signal Fusion & Score Calculation" as S5
+    
+    [*] --> S1
+    S1 --> S2 : Text & Headers parsed
+    S2 --> S3 : URLs extracted
+    S3 --> S4 : Link features vectorized
+    S4 --> S5 : Signals aggregated
+    S5 --> [*]
+}
+
+SCANNING --> VERDICT_CLASSIFIED : Analysis complete
+
+state VERDICT_CLASSIFIED {
+    state "Low Risk (0 - 34) : Safe Message" as V_Low
+    state "Medium Risk (35 - 64) : Suspicious" as V_Med
+    state "High Risk (65 - 84) : Likely Phishing" as V_High
+    state "Critical Risk (85 - 100) : Confirmed Scam" as V_Crit
+}
+
+VERDICT_CLASSIFIED --> RECORD_PERSISTED : Saved to SQLite 'scans' table
+
+state RECORD_PERSISTED {
+    RECORD_PERSISTED : Scan history logged
+}
+
+RECORD_PERSISTED --> AI_COPILOT_ADVISORY : User asks security question
+AI_COPILOT_ADVISORY --> RECORD_PERSISTED : Remediation advice delivered
+
+RECORD_PERSISTED --> REPORT_EXPORTED : User clicks 'Export PDF/Excel'
+REPORT_EXPORTED --> RECORD_PERSISTED : Official file downloaded
+
+RECORD_PERSISTED --> IDLE : User clears scan or returns to dashboard
+@enduml

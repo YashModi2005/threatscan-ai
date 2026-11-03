@@ -1,0 +1,80 @@
+@startuml
+skinparam roundcorner 8
+skinparam shadowing false
+skinparam monochrome false
+
+[*] --> Idle : System Initialized
+
+state Idle {
+  Idle : Waiting for user interaction
+}
+
+Idle --> Authenticating : User logs in
+state Authenticating {
+  Authenticating : Check credentials / Send 6-digit OTP
+}
+
+Authenticating --> OTPExpired : Code expired (>5 min) / Wrong code
+OTPExpired --> Idle : Show error alert, retry permitted
+
+Authenticating --> InvalidToken : Expired or tampered session token
+InvalidToken --> Idle : Clear session, return to login
+
+Authenticating --> SignedIn : Valid password / OTP verified
+state SignedIn {
+  SignedIn : Active session, token stored
+}
+
+SignedIn --> InputReady : User picks channel (Email, SMS, WhatsApp, QR)
+state InputReady {
+  InputReady : Input staged (Text message, Email headers, or QR image)
+}
+
+InputReady --> Analysing : User clicks 'Analyze Threat'
+state Analysing {
+  state "1. Message Text Intent (Scam phrasing in English, Hindi, Gujarati)" as Step1
+  state "2. Link Forensics & Domain Age (Flags <14 days, entropy, typosquatting)" as Step2
+  state "3. QR Image Matrix Decoding & Email Header Verification (SPF/DMARC)" as Step3
+  state "4. Machine Learning Threat Probability (Pattern analysis across features)" as Step4
+  state "5. Multi-Signal Score Fusion & Risk Factors (Calculate 0-100 risk score)" as Step5
+
+  [*] --> Step1
+  Step1 --> Step2
+  Step2 --> Step3
+  Step3 --> Step4
+  Step4 --> Step5
+  Step5 --> [*]
+}
+
+Analysing --> Scored : 0-100 Risk Score calculated
+
+state Scored {
+  state "Low Risk (< 35) : Safe Content" as Low
+  state "Medium Risk (35 - 64) : Suspicious" as Med
+  state "High Risk (65 - 84) : Likely Phishing" as High
+  state "Critical Risk (>= 85) : Confirmed Scam" as Crit
+}
+
+Scored --> Saved : Save scan audit record to database
+state Saved {
+  Saved : Scan recorded with unique scan ID
+}
+
+Saved --> AIAdvice : User requests AI remediation advice
+state AIAdvice {
+  AIAdvice : Local AI model explains threat in plain English
+}
+
+AIAdvice --> OllamaOffline : Local AI service unreachable
+OllamaOffline --> Saved : Show built-in safety guidance checklist
+AIAdvice --> Saved : Plain-language remediation delivered
+
+Saved --> ExportReport : User clicks 'Export PDF' or 'Export Excel'
+state ExportReport {
+  ExportReport : Forensic audit report generated and downloaded
+}
+ExportReport --> Saved : Download finished
+
+Saved --> Idle : User starts new scan or views dashboard
+Saved --> [*] : User logs out
+@enduml

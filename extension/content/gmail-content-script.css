@@ -1,0 +1,601 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   ThreatScanAI — Gmail Injected Content Script Styles
+   Palette: Primary #2563EB | Cyan #06B6D4 | Danger #DC2626 | Safe #16A34A
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── Strict SVG Reset to Prevent Gmail CSS Conflicts ── */
+.threatscan-verdict-banner svg,
+.threatscan-scan-btn svg,
+.threatscan-icon-wrap svg,
+.threatscan-view-report-btn svg,
+.threatscan-triage-badge svg {
+  width: 14px !important;
+  height: 14px !important;
+  max-width: 14px !important;
+  max-height: 14px !important;
+  min-width: 14px !important;
+  min-height: 14px !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+  display: inline-block !important;
+  vertical-align: middle !important;
+  box-sizing: content-box !important;
+}
+
+.threatscan-icon-wrap svg {
+  width: 16px !important;
+  height: 16px !important;
+  max-width: 16px !important;
+  max-height: 16px !important;
+  stroke: #ffffff !important;
+  fill: none !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   TIER 1: INBOX LIST ROW TRIAGE BADGES & TOOLTIPS
+   ═══════════════════════════════════════════════════════════════════════ */
+.threatscan-triage-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  max-width: 22px !important;
+  border-radius: 6px !important;
+  margin-right: 6px !important;
+  margin-left: 2px !important;
+  vertical-align: middle !important;
+  cursor: pointer !important;
+  position: relative !important;
+  user-select: none !important;
+  transition: opacity 0.15s ease, box-shadow 0.15s ease !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+  z-index: 2 !important;
+  transform: none !important;
+}
+
+.threatscan-triage-badge:hover {
+  opacity: 0.92 !important;
+  filter: brightness(0.96) !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18) !important;
+  transform: none !important;
+}
+
+.threatscan-triage-badge svg {
+  width: 13px !important;
+  height: 13px !important;
+  min-width: 13px !important;
+  min-height: 13px !important;
+  stroke-width: 2.2 !important;
+}
+
+/* ── Global Floating Tooltip (Attached to document.body, Immune to Gmail overflow:hidden) ── */
+/* ── Global Floating Forensic Tooltip Card (Attached to body, immune to Gmail overflow:hidden) ── */
+.threatscan-floating-tooltip {
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  background: #0f172a !important;
+  color: #f8fafc !important;
+  width: 320px !important;
+  max-width: 340px !important;
+  padding: 12px 14px !important;
+  border-radius: 10px !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+  border: 1px solid #334155 !important;
+  pointer-events: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: opacity 0.14s ease-out, transform 0.14s ease-out !important;
+  transform: translateY(6px) !important;
+  box-sizing: border-box !important;
+}
+
+.threatscan-floating-tooltip.threatscan-tooltip-visible {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translateY(0) !important;
+}
+
+.threatscan-tt-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 6px !important;
+}
+
+.threatscan-tt-title {
+  font-weight: 800 !important;
+  font-size: 11.5px !important;
+  letter-spacing: 0.02em !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+
+.threatscan-tt-score-pill {
+  font-family: 'JetBrains Mono', Consolas, monospace !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  padding: 2px 7px !important;
+  border-radius: 12px !important;
+}
+
+.threatscan-tt-bar-wrap {
+  width: 100% !important;
+  height: 4px !important;
+  background: #1e293b !important;
+  border-radius: 4px !important;
+  overflow: hidden !important;
+  margin-bottom: 8px !important;
+}
+
+.threatscan-tt-bar-fill {
+  height: 100% !important;
+  border-radius: 4px !important;
+  transition: width 0.25s ease !important;
+}
+
+.threatscan-tt-category {
+  font-size: 11px !important;
+  margin-bottom: 8px !important;
+  display: flex !important;
+  gap: 4px !important;
+  line-height: 1.3 !important;
+}
+
+.threatscan-tt-cat-label {
+  color: #94a3b8 !important;
+  flex-shrink: 0 !important;
+}
+
+.threatscan-tt-cat-val {
+  color: #f1f5f9 !important;
+  font-weight: 700 !important;
+}
+
+.threatscan-tt-divider {
+  height: 1px !important;
+  background: #1e293b !important;
+  margin-bottom: 8px !important;
+}
+
+.threatscan-tt-signals {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+  margin-bottom: 8px !important;
+}
+
+.threatscan-tt-sig-row {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 6px !important;
+  font-size: 10px !important;
+  color: #cbd5e1 !important;
+  line-height: 1.3 !important;
+}
+
+.threatscan-tt-sig-icon {
+  flex-shrink: 0 !important;
+  font-size: 10px !important;
+}
+
+.threatscan-tt-sig-text strong {
+  color: #f8fafc !important;
+}
+
+.threatscan-tt-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  padding-top: 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  color: #e2e8f0 !important;
+}
+
+.threatscan-tt-adv-icon {
+  font-size: 11px !important;
+  flex-shrink: 0 !important;
+}
+
+/* 🟡 PROMOTIONAL / BULK SPAM BADGE (Vibrant Amber / Gold) */
+.threatscan-triage-promotional,
+.threatscan-triage-spam {
+  background: #fef9c3 !important;
+  color: #ca8a04 !important;
+  border: 1.5px solid #fde047 !important;
+  box-shadow: 0 1px 3px rgba(202, 138, 4, 0.25) !important;
+}
+
+.threatscan-triage-promotional svg,
+.threatscan-triage-spam svg {
+  stroke: #ca8a04 !important;
+}
+
+/* 🟢 SAFE / LOW RISK BADGE (Vibrant Emerald Green) */
+.threatscan-triage-safe,
+.threatscan-triage-low {
+  background: #dcfce7 !important;
+  color: #16a34a !important;
+  border: 1.5px solid #86efac !important;
+  box-shadow: 0 1px 3px rgba(22, 163, 74, 0.2) !important;
+}
+
+.threatscan-triage-safe svg,
+.threatscan-triage-low svg {
+  stroke: #16a34a !important;
+}
+
+/* 🟠 MEDIUM / SUSPICIOUS BADGE (Vibrant Orange / Amber) */
+.threatscan-triage-medium {
+  background: #ffedd5 !important;
+  color: #ea580c !important;
+  border: 1.5px solid #fdba74 !important;
+  box-shadow: 0 1px 3px rgba(234, 88, 12, 0.25) !important;
+}
+
+.threatscan-triage-medium svg {
+  stroke: #ea580c !important;
+}
+
+/* 🔴 HIGH / CRITICAL RISK BADGE (Vibrant Crimson Red Pulse) */
+.threatscan-triage-critical,
+.threatscan-triage-high {
+  background: #fee2e2 !important;
+  color: #dc2626 !important;
+  border: 1.5px solid #fca5a5 !important;
+  box-shadow: 0 1px 4px rgba(220, 38, 38, 0.35) !important;
+  animation: threatscan-pulse 2s infinite ease-in-out !important;
+}
+
+.threatscan-triage-critical svg,
+.threatscan-triage-high svg {
+  stroke: #dc2626 !important;
+}
+
+@keyframes threatscan-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 1px 4px rgba(220, 38, 38, 0.35); }
+  50% { transform: scale(1.08); box-shadow: 0 2px 8px rgba(220, 38, 38, 0.55); }
+}
+
+/* Loading Triage Dot */
+.threatscan-triage-loading {
+  background: #f1f5f9 !important;
+  border: 1.5px solid #cbd5e1 !important;
+  color: #94a3b8 !important;
+}
+
+.threatscan-triage-spinner {
+  width: 10px !important;
+  height: 10px !important;
+  border: 1.5px solid #94a3b8 !important;
+  border-top-color: transparent !important;
+  border-radius: 50% !important;
+  animation: threatscan-spin 0.8s linear infinite !important;
+}
+
+/* Hover Tooltip for Row Triage Badge */
+.threatscan-triage-tooltip {
+  position: absolute !important;
+  bottom: calc(100% + 8px) !important;
+  left: 50% !important;
+  transform: translateX(-50%) translateY(4px) !important;
+  background: #0f172a !important;
+  color: #f8fafc !important;
+  padding: 8px 12px !important;
+  border-radius: 8px !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  white-space: nowrap !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3) !important;
+  border: 1px solid #334155 !important;
+  pointer-events: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: all 0.15s ease-out !important;
+  z-index: 99999 !important;
+}
+
+.threatscan-triage-tooltip::after {
+  content: '' !important;
+  position: absolute !important;
+  top: 100% !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  border-width: 5px !important;
+  border-style: solid !important;
+  border-color: #0f172a transparent transparent transparent !important;
+}
+
+.threatscan-triage-badge:hover .threatscan-triage-tooltip {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translateX(-50%) translateY(0) !important;
+}
+
+.threatscan-tooltip-title {
+  font-weight: 700 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  margin-bottom: 2px !important;
+}
+
+.threatscan-tooltip-sub {
+  color: #94a3b8 !important;
+  font-size: 10px !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   TIER 2: READING PANE ACTION BUTTON & VERDICT BANNER
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* Injected Scan Action Button in Toolbar */
+.threatscan-scan-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  background: #2563eb !important;
+  color: #ffffff !important;
+  border: 1px solid #1d4ed8 !important;
+  border-radius: 8px !important;
+  padding: 6px 12px !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2) !important;
+  transition: all 0.15s ease-in-out !important;
+  vertical-align: middle !important;
+  margin: 0 6px !important;
+  user-select: none !important;
+  z-index: 10 !important;
+  width: auto !important;
+  height: auto !important;
+}
+
+.threatscan-scan-btn:hover {
+  background: #1d4ed8 !important;
+  box-shadow: 0 3px 6px rgba(37, 99, 235, 0.3) !important;
+  transform: translateY(-1px) !important;
+}
+
+.threatscan-scan-btn:active {
+  transform: translateY(0) scale(0.98) !important;
+}
+
+.threatscan-scan-btn:disabled {
+  opacity: 0.75 !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+}
+
+.threatscan-spinner {
+  width: 12px !important;
+  height: 12px !important;
+  border: 2px solid #ffffff !important;
+  border-top-color: transparent !important;
+  border-radius: 50% !important;
+  animation: threatscan-spin 0.7s linear infinite !important;
+  display: inline-block !important;
+  flex-shrink: 0 !important;
+}
+
+@keyframes threatscan-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Injected Verdict Banner (Above Message Body) */
+.threatscan-verdict-banner {
+  display: block !important;
+  margin: 12px 0 16px 0 !important;
+  padding: 14px 18px !important;
+  border-radius: 12px !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
+  font-size: 13px !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.03) !important;
+  animation: threatscan-fade-in 0.25s ease-out forwards !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+  z-index: 5 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+@keyframes threatscan-fade-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Banner Color Variants */
+.threatscan-banner-critical,
+.threatscan-banner-high {
+  background: #fef2f2 !important;
+  border: 1px solid #fecaca !important;
+  border-left: 5px solid #dc2626 !important;
+  color: #991b1b !important;
+}
+
+.threatscan-banner-critical .threatscan-badge,
+.threatscan-banner-high .threatscan-badge {
+  background: #fee2e2 !important;
+  color: #dc2626 !important;
+  border: 1px solid #fca5a5 !important;
+}
+
+.threatscan-banner-medium {
+  background: #fffbeb !important;
+  border: 1px solid #fed7aa !important;
+  border-left: 5px solid #ea580c !important;
+  color: #9a3412 !important;
+}
+
+.threatscan-banner-medium .threatscan-badge {
+  background: #ffedd5 !important;
+  color: #ea580c !important;
+  border: 1px solid #fdba74 !important;
+}
+
+.threatscan-banner-low,
+.threatscan-banner-safe {
+  background: #f0fdf4 !important;
+  border: 1px solid #bbf7d0 !important;
+  border-left: 5px solid #16a34a !important;
+  color: #166534 !important;
+}
+
+.threatscan-banner-low .threatscan-badge,
+.threatscan-banner-safe .threatscan-badge {
+  background: #dcfce7 !important;
+  color: #16a34a !important;
+  border: 1px solid #86efac !important;
+}
+
+.threatscan-banner-error {
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  border-left: 5px solid #64748b !important;
+  color: #334155 !important;
+}
+
+/* Banner Layout Components */
+.threatscan-banner-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: nowrap !important;
+  gap: 10px !important;
+  margin-bottom: 6px !important;
+}
+
+.threatscan-banner-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+.threatscan-icon-wrap {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 8px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+.threatscan-banner-critical .threatscan-icon-wrap,
+.threatscan-banner-high .threatscan-icon-wrap {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+}
+
+.threatscan-banner-medium .threatscan-icon-wrap {
+  background: #ea580c !important;
+  color: #ffffff !important;
+}
+
+.threatscan-banner-low .threatscan-icon-wrap,
+.threatscan-banner-safe .threatscan-icon-wrap {
+  background: #16a34a !important;
+  color: #ffffff !important;
+}
+
+.threatscan-banner-title {
+  font-weight: 700 !important;
+  font-size: 13px !important;
+  margin: 0 !important;
+  line-height: 1.2 !important;
+  color: inherit !important;
+}
+
+.threatscan-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 3px 8px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  font-family: 'JetBrains Mono', Consolas, monospace !important;
+  letter-spacing: 0.02em !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.threatscan-banner-desc {
+  font-size: 12px !important;
+  margin: 4px 0 0 38px !important;
+  line-height: 1.4 !important;
+  opacity: 0.9 !important;
+}
+
+.threatscan-banner-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  margin-top: 10px !important;
+  padding-top: 10px !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.06) !important;
+  margin-left: 38px !important;
+  width: auto !important;
+}
+
+.threatscan-view-report-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  background: #ffffff !important;
+  color: #2563eb !important;
+  border: 1px solid #93c5fd !important;
+  border-radius: 6px !important;
+  padding: 5px 12px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: max-content !important;
+  white-space: nowrap !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+}
+
+.threatscan-view-report-btn:hover {
+  background: #eff6ff !important;
+  border-color: #3b82f6 !important;
+  color: #1d4ed8 !important;
+}
+
+.threatscan-view-report-btn svg {
+  width: 12px !important;
+  height: 12px !important;
+  stroke: #2563eb !important;
+}
+
+.threatscan-dismiss-btn {
+  background: transparent !important;
+  border: none !important;
+  color: #64748b !important;
+  cursor: pointer !important;
+  font-size: 11px !important;
+  padding: 4px 8px !important;
+  border-radius: 4px !important;
+}
+
+.threatscan-dismiss-btn:hover {
+  color: #0f172a !important;
+  background: rgba(0, 0, 0, 0.05) !important;
+}

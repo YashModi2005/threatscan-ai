@@ -1,0 +1,59 @@
+@startuml
+autonumber
+skinparam roundcorner 8
+skinparam shadowing false
+
+title Multi-Channel Threat Detection & Verdict
+
+actor "User" as User
+participant "Scan Composer UI" as UI
+participant "FastAPI Gateway" as API
+participant "Text Classifier" as Text
+participant "RDAP Service" as RDAP
+participant "Risk Fusion" as Fusion
+database "SQLite DB" as DB
+
+User -> UI: Submit Payload (Email/SMS/WhatsApp/QR/Gmail)
+UI -> API: POST /api/v1/scans (Payload + Bearer Token)
+activate API
+API -> API: Validate JWT Token & Channel Headers
+
+API -> Text: classify_text_intent(raw_text)
+activate Text
+Text -->> API: Return intent category, probability & language
+deactivate Text
+
+API -> RDAP: Extract URLs & Query Domain Registration Age
+activate RDAP
+RDAP -->> API: Return Domain Age & WHOIS/RDAP Signals
+deactivate RDAP
+
+API -> Fusion: calculate_risk_fusion(channel, text, headers, links)
+activate Fusion
+Fusion -->> API: Return 0-100 score, tier & plain risk factors
+deactivate Fusion
+
+alt Risk Score >= 65 (High / Critical Threat)
+    API -> DB: Save Critical Threat Record to 'scans' Table
+    activate DB
+    DB -->> API: Record Saved (scan_id)
+    deactivate DB
+    API -->> UI: Return High-Risk ScanResponse JSON + Risk Factors
+    UI -->> User: Display Red Threat Verdict & Playbook Checklist
+else Risk Score 35-64 (Medium)
+    API -> DB: Save Suspicious Scan Record to 'scans' Table
+    activate DB
+    DB -->> API: Record Saved (scan_id)
+    deactivate DB
+    API -->> UI: Return Medium ScanResponse JSON + Risk Factors
+    UI -->> User: Display Amber Suspicious Verdict & Warning
+else Risk Score < 35 (Low / Safe Message)
+    API -> DB: Save Standard Safe Scan Record to 'scans' Table
+    activate DB
+    DB -->> API: Record Saved (scan_id)
+    deactivate DB
+    API -->> UI: Return Safe ScanResponse JSON (No Threat)
+    UI -->> User: Display Safe Green Verdict Badge
+end
+deactivate API
+@enduml

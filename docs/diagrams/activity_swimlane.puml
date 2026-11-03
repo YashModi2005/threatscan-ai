@@ -1,0 +1,84 @@
+@startuml
+skinparam roundcorner 8
+skinparam shadowing false
+
+|User|
+start
+:Open ThreatScan AI Scanner;
+:Select Channel & Provide Input;
+:Click 'Analyze Threat';
+
+|Frontend Client|
+:Package Payload into FormData;
+:Attach JWT Authentication Header;
+:Send HTTP POST /api/v1/scans;
+
+|Backend API Gateway|
+:Inspect Request & Verify JWT Token;
+if (JWT Token Valid?) then (yes)
+else (no)
+    :Return HTTP 401 Unauthorized;
+    |Frontend Client|
+    :Display Authentication Prompt;
+    |User|
+    :Sign In via Email OTP / Password;
+    stop
+endif
+
+|Backend API Gateway|
+if (Input is QR Image?) then (yes)
+    |ML & Security Engines|
+    :Decode QR Code Matrix via OpenCV;
+    :Extract Embedded Target URL;
+else (no)
+    |ML & Security Engines|
+    :Extract Raw Text & EML Headers;
+endif
+
+|ML & Security Engines|
+:Execute Multilingual Text Intent Classifier;
+:Execute Email Header Spoofing & SPF Check;
+:Query RDAP Domain Creation Age & Entropy;
+:Run Trained XGBoost ML Model on URL Features;
+:Risk Fusion Aggregates Weighted Threat Signals;
+
+if (Total Risk Score >= 85?) then (Critical)
+    :Assign Risk Tier = 'Critical' (85-100);
+else if (Total Risk Score >= 65?) then (High)
+    :Assign Risk Tier = 'High' (65-84);
+else if (Total Risk Score >= 35?) then (Medium)
+    :Assign Risk Tier = 'Medium' (35-64);
+else (Low)
+    :Assign Risk Tier = 'Low' (0-34);
+endif
+
+:Compile Plain-English Evidence Clues;
+
+|Database (SQLite)|
+:Commit Scan Record to 'scans' Table;
+
+|Backend API Gateway|
+:Return ScanResponse JSON Payload;
+
+|Frontend Client|
+:Render Staged Verdict (Score, Tier, Intent);
+:Display Transparent Evidence Clues;
+
+|User|
+:Review Security Verdict & Recommendations;
+if (Next Action?) then (Ask AI)
+    :Type Inquiry into AI Copilot;
+    |Backend API Gateway|
+    :Query Offline Ollama LLM;
+    |User|
+    :Read Contextual Safety Guidance;
+else if (Next Action?) then (Export Audit)
+    :Click 'Export (PDF / Excel)';
+    |Backend API Gateway|
+    :Generate Formal Incident Document;
+    |User|
+    :Download Audit File for Compliance;
+else (Done)
+endif
+stop
+@enduml

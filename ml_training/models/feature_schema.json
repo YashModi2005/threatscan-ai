@@ -1,0 +1,54 @@
+{
+  "model_name": "ThreatScanAI URL Risk XGBoost Classifier",
+  "dataset": "Hugging Face pirocheto/phishing-url (11,430 real website URLs)",
+  "target_encoding": {
+    "0": "Legitimate",
+    "1": "Phishing"
+  },
+  "feature_count": 17,
+  "feature_names": [
+    "length_url",
+    "length_hostname",
+    "ip",
+    "nb_dots",
+    "nb_hyphens",
+    "nb_at",
+    "nb_slash",
+    "nb_www",
+    "ratio_digits_url",
+    "nb_subdomains",
+    "prefix_suffix",
+    "shortening_service",
+    "domain_registration_length",
+    "domain_age",
+    "web_traffic",
+    "google_index",
+    "page_rank"
+  ],
+  "feature_descriptions": {
+    "length_url": "Total character count of the URL string",
+    "length_hostname": "Length of domain/hostname string",
+    "ip": "Direct IPv4/IPv6 address used in host instead of domain name",
+    "nb_dots": "Count of dot characters (subdomain nesting depth indicator)",
+    "nb_hyphens": "Count of hyphens (brand spoofing / typosquatting indicator)",
+    "nb_at": "'@' symbol used to obscure true destination authority",
+    "nb_slash": "Slash character count indicating deep path traversal",
+    "nb_www": "'www' token presence in domain or path",
+    "ratio_digits_url": "Ratio of numeric digits to total URL length",
+    "nb_subdomains": "Number of nested subdomains",
+    "prefix_suffix": "Hyphen in domain prefix or suffix",
+    "shortening_service": "URL shortener detected (bit.ly, tinyurl, etc.)",
+    "domain_registration_length": "Registration period in days from WHOIS/RDAP",
+    "domain_age": "Domain age in days since initial creation",
+    "web_traffic": "Alexa global traffic ranking",
+    "google_index": "Presence in Google search index",
+    "page_rank": "Google PageRank authority score"
+  },
+  "metrics": {
+    "accuracy": 0.9555,
+    "precision": 0.9521,
+    "recall": 0.9592,
+    "f1_score": 0.9556,
+    "test_samples": 3772
+  }
+}
