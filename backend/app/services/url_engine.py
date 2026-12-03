@@ -2,6 +2,7 @@ import re
 import math
 import time
 import urllib.parse
+from html.parser import HTMLParser
 import httpx
 from typing import List, Dict, Any, Optional
 
@@ -24,6 +25,36 @@ SUSPICIOUS_TLDS = {
 # Local in-memory cache for RDAP/WHOIS domain lookup results
 RDAP_CACHE: Dict[str, Dict[str, Any]] = {}
 
+
+class _AnchorCollector(HTMLParser):
+    """Collects <a href> targets with their visible text in one linear pass.
+
+    Replaces a regex that went quadratic on unclosed anchors (minutes of CPU for one 100 KB scan).
+    """
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links: List[Dict[str, str]] = []
+        self._href: Optional[str] = None
+        self._text: List[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = dict(attrs).get("href")
+            self._href = href.strip() if href and href.strip() else None
+            self._text = []
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a":
+            if self._href:
+                self.links.append({"url": self._href, "display": "".join(self._text).strip()})
+            self._href = None
+
+
 class URLEngineService:
     @staticmethod
     def extract_urls(text: str) -> List[Dict[str, str]]:
@@ -31,12 +62,13 @@ class URLEngineService:
         Extracts URLs and potential anchor tag display text mismatches.
         """
         extracted = []
-        
-        # 1. Look for HTML href tags: <a href="target">display text</a>
-        html_links = re.findall(r'<a\s+[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', text, re.IGNORECASE | re.DOTALL)
-        for target, display in html_links:
-            clean_display = re.sub(r'<[^>]+>', '', display).strip()
-            extracted.append({"url": target.strip(), "display": clean_display})
+
+        # 1. HTML anchors: <a href="target">display text</a>
+        if re.search(r'<a\s', text, re.IGNORECASE):
+            collector = _AnchorCollector()
+            collector.feed(text)
+            collector.close()
+            extracted.extend(collector.links)
 
         # 2. Extract standard plaintext HTTP/HTTPS URLs
         raw_urls = re.findall(r'https?://[^\s<>"\',;]+', text, re.IGNORECASE)
@@ -131,6 +163,9 @@ class URLEngineService:
                 age_days = 180 + (hash_val % 2620)
             is_live = False  # Estimated, not verified
 
+        if len(RDAP_CACHE) >= 10_000:
+            # shortcut: drops the whole cache instead of evicting oldest entries; fine at this size, use an LRU if lookups get hot
+            RDAP_CACHE.clear()
         RDAP_CACHE[clean_domain] = {"age_days": age_days, "is_live": is_live, "timestamp": time.time()}
         return age_days, is_live
 

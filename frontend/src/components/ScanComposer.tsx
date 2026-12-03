@@ -1,445 +1,327 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { CloudUpload, Eraser, Forward, ImageUp, Package, ScanSearch, Sparkles, X } from 'lucide-react';
 import type { ChannelType } from '../types/scan';
-import { 
-  Mail, 
-  MessageSquare, 
-  PhoneCall, 
-  QrCode, 
-  UploadCloud, 
-  Sparkles, 
-  CheckCircle2, 
-  Image as ImageIcon,
-  ShieldCheck,
-  Forward,
-  Package
-} from 'lucide-react';
+import type { api } from '../services/api';
+import { CHANNELS, cn } from '../lib/ui';
+import { Button } from './ui/Button';
+import { InputField, TextAreaField } from './ui/InputField';
+import { SegmentedTabs } from './ui/SegmentedTabs';
+import { AlertSlot } from './ui/States';
+
+type ScanMeta = Parameters<typeof api.submitScan>[3];
 
 interface ScanComposerProps {
-  onScanSubmit: (
-    channel: ChannelType,
-    content?: string,
-    file?: File,
-    meta?: {
-      is_forwarded_many_times?: boolean;
-      is_group_chat?: boolean;
-      has_apk_attachment?: boolean;
-      email_subject?: string;
-      email_sender?: string;
-    }
-  ) => void;
+  onScanSubmit: (channel: ChannelType, content?: string, file?: File, meta?: ScanMeta) => void;
   loading: boolean;
 }
 
+const channelOptions: { id: ChannelType; sub: string }[] = [
+  { id: 'email', sub: 'Headers, SPF & links' },
+  { id: 'sms', sub: 'Multilingual smishing' },
+  { id: 'whatsapp', sub: 'Forwards & APK lures' },
+  { id: 'qr', sub: 'Decode & inspect URL' },
+];
+
+const samplePrompts: Record<ChannelType, { title: string; text: string; sender?: string; subject?: string }[]> = {
+  email: [
+    {
+      title: 'Bank KYC phishing',
+      sender: 'support@sbi-online-kyc.xyz',
+      subject: 'URGENT: Your SBI Bank Account is Suspended - Update KYC Immediately',
+      text: 'From: "State Bank of India" <support@sbi-online-kyc.xyz>\nReply-To: <attacker882@gmail.com>\nSubject: URGENT: Your SBI Bank Account is Suspended - Update KYC Immediately\nReceived-SPF: fail\n\nDear Customer, your netbanking access is temporarily locked due to unlinked PAN card. Click here to verify your identity now: https://sbi-kyc-verification.top/login. Failure to update within 24 hours will lead to permanent account deactivation.',
+    },
+    {
+      title: 'Internal HR notice',
+      sender: 'hr@company-internal.com',
+      subject: '2026 Annual Tax W-2 Form Review',
+      text: 'From: "Internal HR Portal" <hr@company-internal.com>\nSubject: 2026 Annual Tax W-2 Form Review\nReceived-SPF: pass\n\nDear Employee, please log into your internal HR intranet dashboard to review your 2026 tax documents. If you have any payroll questions, contact hr@company-internal.com.',
+    },
+  ],
+  sms: [
+    {
+      title: 'Electricity cut-off',
+      text: 'Dear Customer, your electricity power connection will be disconnected tonight at 9:30 PM from the electricity office because your last month bill was not updated. Please immediately contact our electricity officer at 9876543210 or update bill here: http://bit.ly/bijli-pay-bill',
+    },
+    {
+      title: 'Bank block (Gujarati)',
+      text: 'પ્રિય ગ્રાહક, તમારું બેંક એકાઉન્ટ અસ્થાયી રીતે સ્થગિત કરવામાં આવ્યું છે. ચકાસણી માટે તરત જ તમારી ઓળખ ચકાસો અને ઓટીપી શેર કરો: https://sbi-secure-update.xyz',
+    },
+  ],
+  whatsapp: [
+    {
+      title: 'Task scam + APK',
+      text: 'Congratulations! Earn Rs. 3000 to 5000 daily from home by simply subscribing to YouTube channels! Download our official task tracking app: http://task-reward.top/download_app.apk and join our VIP Telegram group.',
+    },
+    {
+      title: 'KBC lottery chain',
+      text: 'Aapka number KBC lucky draw me select hua hai aur aapne jeete hai 25 LAKH RUPEES! Yeh message 10 dosto ko forward kare aur lottery claiming officer se baat karne ke liye click kare: http://kbc-lottery-claim.icu',
+    },
+  ],
+  qr: [{ title: 'Gift-card QR URL', text: 'https://pay-gift-card.top/login' }],
+};
+
+const Toggle: React.FC<{ active: boolean; onClick: () => void; icon: React.ElementType; label: string; weight: string }> = ({ active, onClick, icon: Icon, label, weight }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={active}
+    onClick={onClick}
+    className={cn(
+      'flex flex-1 items-center gap-3 rounded-xl border p-3 text-left transition-all duration-200',
+      active ? 'border-rose-400/40 bg-rose-500/10' : 'border-line bg-white/[0.02] hover:border-line-strong hover:bg-white/[0.04]',
+    )}
+  >
+    <Icon className={cn('size-4 shrink-0', active ? 'text-rose-300' : 'text-slate-500')} />
+    <span className="min-w-0 flex-1">
+      <span className="block text-[13px] font-medium text-slate-200">{label}</span>
+      <span className="font-mono text-[11px] text-slate-500">{weight}</span>
+    </span>
+    <span className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors', active ? 'bg-rose-400/80' : 'bg-white/10')}>
+      <motion.span layout transition={{ type: 'spring', stiffness: 500, damping: 34 }} className={cn('absolute top-0.5 size-4 rounded-full bg-white shadow', active ? 'right-0.5' : 'left-0.5')} />
+    </span>
+  </button>
+);
+
 export const ScanComposer: React.FC<ScanComposerProps> = ({ onScanSubmit, loading }) => {
   const [channel, setChannel] = useState<ChannelType>('email');
-  const [content, setContent] = useState<string>('');
+  const [content, setContent] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [dragOver, setDragOver] = useState<boolean>(false);
-
-  // Email structured fields
+  const [preview, setPreview] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const [emailMode, setEmailMode] = useState<'raw' | 'structured'>('raw');
-  const [emailSender, setEmailSender] = useState<string>('');
-  const [emailSubject, setEmailSubject] = useState<string>('');
+  const [emailSender, setEmailSender] = useState('');
+  const [emailSubject, setEmailSubject] = useState('');
+  const [isForwardedManyTimes, setIsForwardedManyTimes] = useState(false);
+  const [hasApkAttachment, setHasApkAttachment] = useState(false);
+  const [validation, setValidation] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
-  // WhatsApp Badges
-  const [isForwardedManyTimes, setIsForwardedManyTimes] = useState<boolean>(false);
-  const [hasApkAttachment, setHasApkAttachment] = useState<boolean>(false);
+  useEffect(() => {
+    if (!file) { setPreview(null); return; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
-  const channelOptions: { id: ChannelType; label: string; sub: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'email', label: 'Email Threat', sub: 'SPF/DKIM & Headers', icon: Mail },
-    { id: 'sms', label: 'SMS Smishing', sub: 'Multilingual Intent', icon: MessageSquare },
-    { id: 'whatsapp', label: 'WhatsApp Scam', sub: 'Forwards & APK Links', icon: PhoneCall },
-    { id: 'qr', label: 'QR Code Quishing', sub: 'CV Matrix Decode', icon: QrCode },
-  ];
-
-  const handleFileDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      setFile(e.dataTransfer.files[0]);
-    }
+  const acceptFile = (f: File | undefined) => {
+    if (!f) return;
+    // Mirrors the server's checks (it re-validates the actual bytes) so users get instant feedback
+    if (!/^image\/(png|jpe?g|gif|webp|bmp)$/.test(f.type)) return setValidation('Choose a PNG, JPEG, GIF, WEBP or BMP image.');
+    if (f.size > 5 * 1024 * 1024) return setValidation('Image is too large (max 5 MB).');
+    setValidation(null);
+    setFile(f);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setFile(e.target.files[0]);
-    }
+  const clear = () => {
+    setContent(''); setFile(null); setEmailSender(''); setEmailSubject('');
+    setIsForwardedManyTimes(false); setHasApkAttachment(false); setValidation(null);
+    if (fileInput.current) fileInput.current.value = '';
   };
+
+  const switchChannel = (id: ChannelType) => {
+    setChannel(id);
+    setFile(null);
+    setContent('');
+    setValidation(null);
+  };
+
+  const canSubmit = channel === 'qr' ? !!file || !!content.trim() : !!content.trim();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
-
+    if (!canSubmit) {
+      return setValidation(channel === 'qr' ? 'Upload a QR image or paste the decoded URL.' : 'Paste the message content to analyze.');
+    }
+    setValidation(null);
     if (channel === 'qr') {
-      if (!file && !content.trim()) return;
       onScanSubmit('qr', content.trim() || undefined, file || undefined);
     } else if (channel === 'email') {
       if (emailMode === 'structured') {
         const fullPayload = `From: ${emailSender}\nSubject: ${emailSubject}\n\n${content}`;
         onScanSubmit('email', fullPayload, undefined, { email_sender: emailSender, email_subject: emailSubject });
       } else {
-        if (!content.trim()) return;
         onScanSubmit('email', content.trim());
       }
     } else if (channel === 'whatsapp') {
-      if (!content.trim()) return;
-      onScanSubmit('whatsapp', content.trim(), undefined, {
-        is_forwarded_many_times: isForwardedManyTimes,
-        has_apk_attachment: hasApkAttachment,
-      });
+      onScanSubmit('whatsapp', content.trim(), undefined, { is_forwarded_many_times: isForwardedManyTimes, has_apk_attachment: hasApkAttachment });
     } else {
-      if (!content.trim()) return;
       onScanSubmit(channel, content.trim());
     }
   };
 
-  const samplePrompts: Record<ChannelType, { title: string; text: string; sender?: string; subject?: string }[]> = {
-    email: [
-      {
-        title: 'State Bank KYC Phishing Email',
-        sender: 'support@sbi-online-kyc.xyz',
-        subject: 'URGENT: Your SBI Bank Account is Suspended - Update KYC Immediately',
-        text: 'From: "State Bank of India" <support@sbi-online-kyc.xyz>\nReply-To: <attacker882@gmail.com>\nSubject: URGENT: Your SBI Bank Account is Suspended - Update KYC Immediately\nReceived-SPF: fail\n\nDear Customer, your netbanking access is temporarily locked due to unlinked PAN card. Click here to verify your identity now: https://sbi-kyc-verification.top/login. Failure to update within 24 hours will lead to permanent account deactivation.'
-      },
-      {
-        title: 'Workplace HR Tax W-2 Email',
-        sender: 'hr@company-internal.com',
-        subject: '2026 Annual Tax W-2 Form Review',
-        text: 'From: "Internal HR Portal" <hr@company-internal.com>\nSubject: 2026 Annual Tax W-2 Form Review\nReceived-SPF: pass\n\nDear Employee, please log into your internal HR intranet dashboard to review your 2026 tax documents. If you have any payroll questions, contact hr@company-internal.com.'
-      }
-    ],
-    sms: [
-      {
-        title: 'Electricity Bill Cut Warning (Hinglish/Hindi)',
-        text: 'Dear Customer, your electricity power connection will be disconnected tonight at 9:30 PM from the electricity office because your last month bill was not updated. Please immediately contact our electricity officer at 9876543210 or update bill here: http://bit.ly/bijli-pay-bill'
-      },
-      {
-        title: 'Bank Account Blocked / OTP Alert (Gujarati)',
-        text: 'પ્રિય ગ્રાહક, તમારું બેંક એકાઉન્ટ અસ્થાયી રીતે સ્થગિત કરવામાં આવ્યું છે. ચકાસણી માટે તરત જ તમારી ઓળખ ચકાસો અને ઓટીપી શેર કરો: https://sbi-secure-update.xyz'
-      }
-    ],
-    whatsapp: [
-      {
-        title: 'Work From Home Video Liking Scam + APK',
-        text: 'Congratulations! Earn Rs. 3000 to 5000 daily from home by simply subscribing to YouTube channels! Download our official task tracking app: http://task-reward.top/download_app.apk and join our VIP Telegram group.'
-      },
-      {
-        title: 'KBC 25 Lakh Lottery Winner Chain Message',
-        text: 'Aapka number KBC lucky draw me select hua hai aur aapne jeete hai 25 LAKH RUPEES! Yeh message 10 dosto ko forward kare aur lottery claiming officer se baat karne ke liye click kare: http://kbc-lottery-claim.icu'
-      }
-    ],
-    qr: [
-      {
-        title: 'Suspicious Parking / Gift Card QR URL',
-        text: 'https://pay-gift-card.top/login'
-      }
-    ]
-  };
-
   return (
-    <div className="bg-white rounded-3xl border border-slate-200 shadow-card p-6 sm:p-8 space-y-6">
-      
-      {/* ─── 1. Channel Selector Tabs ─── */}
-      <div>
-        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider font-heading mb-3">
-          Select Threat Channel
-        </label>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <form onSubmit={handleSubmit} className="panel overflow-hidden">
+      {/* Channel selector */}
+      <div className="border-b border-line p-4 sm:p-5">
+        <p className="mb-3 text-[13px] font-medium text-slate-400">Channel</p>
+        <div role="radiogroup" aria-label="Threat channel" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
           {channelOptions.map((opt) => {
-            const Icon = opt.icon;
-            const isSelected = channel === opt.id;
+            const meta = CHANNELS[opt.id];
+            const Icon = meta.icon;
+            const active = channel === opt.id;
             return (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => {
-                  setChannel(opt.id);
-                  setFile(null);
-                  setContent('');
-                }}
-                className={`p-4 rounded-2xl border text-left transition-all duration-200 flex flex-col justify-between ${
-                  isSelected
-                    ? 'bg-blue-50/80 border-blue-600 ring-2 ring-blue-600/10 shadow-sm'
-                    : 'bg-slate-50/70 hover:bg-slate-100/80 border-slate-200 text-slate-700'
-                }`}
+                role="radio"
+                aria-checked={active}
+                aria-label={meta.label}
+                onClick={() => switchChannel(opt.id)}
+                className={cn(
+                  'group relative isolate flex items-center gap-3 rounded-xl border p-3 text-left transition-colors duration-200',
+                  active ? 'border-sky-400/40' : 'border-line hover:border-line-strong hover:bg-white/[0.03]',
+                )}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                    isSelected ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 border border-slate-200'
-                  }`}>
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  {isSelected && (
-                    <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-                  )}
-                </div>
-                <div>
-                  <h4 className={`text-xs font-bold font-heading ${isSelected ? 'text-blue-900' : 'text-slate-900'}`}>
-                    {opt.label}
-                  </h4>
-                  <p className="text-[11px] text-slate-500 line-clamp-1">{opt.sub}</p>
-                </div>
+                {active && (
+                  <motion.span layoutId="channel-active" transition={{ type: 'spring', stiffness: 420, damping: 36 }} className="absolute inset-0 -z-10 rounded-xl bg-gradient-to-br from-sky-400/[0.14] to-blue-600/[0.06] shadow-[0_0_28px_-10px_rgb(56_189_248/0.7)]" />
+                )}
+                <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg border transition-transform duration-300 group-hover:scale-105', active ? 'border-sky-400/40 bg-sky-400/15' : 'border-line bg-white/[0.04]')}>
+                  <Icon className={cn('size-[18px]', active ? 'text-sky-200' : meta.tint)} />
+                </span>
+                <span className="min-w-0">
+                  <span className={cn('block text-[13.5px] font-medium', active ? 'text-white' : 'text-slate-200')}>{meta.label}</span>
+                  <span className="block truncate text-[11.5px] text-slate-500">{opt.sub}</span>
+                </span>
               </button>
             );
           })}
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        
-        {/* ─── 2. Channel Specific Input Forms ─── */}
-        
-        {/* A. QR Code Scanner View */}
-        {channel === 'qr' && (
-          <div className="space-y-4">
-            <div
-              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={handleFileDrop}
-              className={`border-2 border-dashed rounded-2xl p-8 text-center transition-all ${
-                dragOver
-                  ? 'border-blue-500 bg-blue-50/50'
-                  : 'border-slate-300 bg-slate-50/50 hover:bg-slate-50'
-              }`}
-            >
-              <div className="w-16 h-16 rounded-2xl bg-blue-100/70 text-blue-600 flex items-center justify-center mx-auto mb-3">
-                <UploadCloud className="w-8 h-8" />
-              </div>
-              <h4 className="text-sm font-bold text-slate-900 font-heading">
-                Upload or Drop QR Code Image
-              </h4>
-              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                Supports PNG, JPEG, WEBP formats. Image will undergo OpenCV contrast binarization &amp; PyZbar matrix decoding.
-              </p>
-
-              <div className="mt-4">
-                <label className="inline-flex items-center space-x-2 px-4 py-2 bg-white border border-slate-300 hover:border-slate-400 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer shadow-sm transition-colors">
-                  <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Choose Image File</span>
-                  <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
-                </label>
-              </div>
-
-              {file && (
-                <div className="mt-4 inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium font-mono">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Selected: {file.name} ({(file.size / 1024).toFixed(1)} KB)</span>
+      {/* Channel-specific input */}
+      <div className="p-4 sm:p-5">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={channel} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} className="space-y-4">
+            {channel === 'email' && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-[13px] text-slate-400">Paste the full raw email for header analysis, or fill in fields.</p>
+                  <SegmentedTabs size="sm" value={emailMode} onChange={setEmailMode} ariaLabel="Email input format" options={[{ value: 'raw', label: 'Raw email' }, { value: 'structured', label: 'Fields' }]} />
                 </div>
-              )}
-            </div>
-
-            <div className="flex items-center space-x-3 text-xs text-slate-400">
-              <div className="h-px bg-slate-200 flex-1" />
-              <span>OR ENTER DECODED URL MANUALLY</span>
-              <div className="h-px bg-slate-200 flex-1" />
-            </div>
-
-            <input
-              type="text"
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="e.g. https://qr-pay-auth.xyz/verify?token=..."
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10 focus:outline-none transition-all"
-            />
-          </div>
-        )}
-
-        {/* B. Email Scanner View */}
-        {channel === 'email' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600 font-mono">Input Format Mode:</span>
-              <div className="flex items-center space-x-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setEmailMode('raw')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
-                    emailMode === 'raw' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Raw MIME / Full Email
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEmailMode('structured')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
-                    emailMode === 'structured' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Structured Fields
-                </button>
-              </div>
-            </div>
-
-            {emailMode === 'structured' ? (
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 font-mono mb-1">Sender Email / Display Name</label>
-                    <input
-                      type="text"
-                      value={emailSender}
-                      onChange={(e) => setEmailSender(e.target.value)}
-                      placeholder='e.g. "HDFC Bank" <alerts@hdfc-verify.xyz>'
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:outline-none"
-                    />
+                {emailMode === 'structured' ? (
+                  <div className="space-y-3.5">
+                    <div className="grid gap-3.5 sm:grid-cols-2">
+                      <InputField label="Sender" value={emailSender} onChange={(e) => setEmailSender(e.target.value)} placeholder='"HDFC Bank" <alerts@hdfc-verify.xyz>' className="font-mono text-[13px]" />
+                      <InputField label="Subject" value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)} placeholder="URGENT: NetBanking password reset" />
+                    </div>
+                    <TextAreaField label="Body" rows={7} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Paste the plain-text or HTML body of the email…" />
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 font-mono mb-1">Email Subject Line</label>
-                    <input
-                      type="text"
-                      value={emailSubject}
-                      onChange={(e) => setEmailSubject(e.target.value)}
-                      placeholder="e.g. URGENT: NetBanking Password Reset Required"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 font-mono mb-1">Email Body Content</label>
-                  <textarea
-                    rows={6}
+                ) : (
+                  <TextAreaField
+                    rows={10}
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
-                    placeholder="Paste the plain text or HTML body of the suspicious email here..."
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10 focus:outline-none font-sans"
+                    placeholder={'From: "Bank" <alerts@example.top>\nReply-To: ...\nReceived-SPF: fail\n\nDear customer, ...'}
+                    className="font-mono text-[13px]"
+                    aside={<span className="font-mono text-[11px] text-slate-500">{content.length.toLocaleString()} chars</span>}
+                    label="Raw email (headers + body)"
                   />
+                )}
+              </>
+            )}
+
+            {channel === 'sms' && (
+              <TextAreaField
+                label="SMS text"
+                rows={7}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="Dear customer, your bank KYC has expired. Update immediately at http://…"
+                aside={<span className="rounded-md border border-cyan-400/25 bg-cyan-400/10 px-2 py-0.5 font-mono text-[10.5px] text-cyan-200">EN · HI · GU · Hinglish</span>}
+              />
+            )}
+
+            {channel === 'whatsapp' && (
+              <>
+                <TextAreaField label="WhatsApp message" rows={7} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Paste the forwarded message — lottery wins, task rewards, investment groups, APK links…" />
+                <div className="space-y-2">
+                  <p className="text-[13px] font-medium text-slate-400">Message metadata</p>
+                  <div className="flex flex-col gap-2.5 sm:flex-row">
+                    <Toggle active={isForwardedManyTimes} onClick={() => setIsForwardedManyTimes((v) => !v)} icon={Forward} label="Forwarded many times" weight="+15 risk weight" />
+                    <Toggle active={hasApkAttachment} onClick={() => setHasApkAttachment((v) => !v)} icon={Package} label="Contains .APK attachment" weight="+25 risk weight" />
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div>
-                <textarea
-                  rows={8}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="Paste complete raw email headers and body (including From:, Return-Path:, Received-SPF:, etc.)..."
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10 focus:outline-none transition-all leading-relaxed"
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* C. SMS Smishing View */}
-        {channel === 'sms' && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-600 font-mono">SMS Text Message</label>
-              <span className="text-[11px] text-cyan-700 bg-cyan-50 px-2 py-0.5 rounded-md border border-cyan-200 font-semibold font-mono">
-                Multilingual NLP (English / Hindi / Gujarati / Hinglish)
-              </span>
-            </div>
-            <textarea
-              rows={6}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Paste suspicious SMS text (e.g., 'Dear customer, your bank KYC has expired. Update immediately at http://...')"
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10 focus:outline-none transition-all leading-relaxed"
-            />
-          </div>
-        )}
-
-        {/* D. WhatsApp Scam View */}
-        {channel === 'whatsapp' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-600 font-mono">WhatsApp Message Payload</label>
-              <span className="text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 font-semibold font-mono">
-                Social Engineering &amp; APK Scanner
-              </span>
-            </div>
-
-            <textarea
-              rows={6}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Paste WhatsApp message text (lottery wins, investment groups, APK download links)..."
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10 focus:outline-none transition-all"
-            />
-
-            {/* WhatsApp Forensic Context Badges */}
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-              <span className="text-[11px] font-bold text-slate-600 font-heading">Metadata Indicators:</span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsForwardedManyTimes(!isForwardedManyTimes)}
-                  className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                    isForwardedManyTimes
-                      ? 'bg-rose-50 border-rose-300 text-rose-700'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <Forward className="w-3.5 h-3.5" />
-                  <span>Forwarded Many Times (+15 Risk)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setHasApkAttachment(!hasApkAttachment)}
-                  className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                    hasApkAttachment
-                      ? 'bg-rose-50 border-rose-300 text-rose-700'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <Package className="w-3.5 h-3.5" />
-                  <span>Has .APK File / Attachment (+25 Risk)</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ─── 3. Quick Load Test Samples ─── */}
-        {samplePrompts[channel] && (
-          <div className="pt-2 border-t border-slate-100">
-            <div className="flex items-center space-x-2 text-[11px] text-slate-500 font-semibold font-mono mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              <span>Load Test Case Samples:</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {samplePrompts[channel].map((sample, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    setContent(sample.text);
-                    if (sample.sender) setEmailSender(sample.sender);
-                    if (sample.subject) setEmailSubject(sample.subject);
-                  }}
-                  className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-700 transition-colors font-mono"
-                >
-                  {sample.title}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ─── 4. Submit Button ─── */}
-        <div className="flex justify-end pt-2">
-          <button
-            type="submit"
-            disabled={loading || (channel === 'qr' ? (!file && !content.trim()) : !content.trim())}
-            className="inline-flex items-center space-x-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-blue-600/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
-          >
-            {loading ? (
-              <>
-                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>Running ML Threat Analysis...</span>
-              </>
-            ) : (
-              <>
-                <ShieldCheck className="w-4 h-4" />
-                <span>Analyze Threat Payload</span>
               </>
             )}
-          </button>
+
+            {channel === 'qr' && (
+              <>
+                <div
+                  onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={(e) => { e.preventDefault(); setDragOver(false); acceptFile(e.dataTransfer.files?.[0]); }}
+                  className={cn(
+                    'relative overflow-hidden rounded-2xl border-2 border-dashed transition-all duration-200',
+                    dragOver ? 'scale-[1.01] border-sky-400 bg-sky-400/[0.08]' : 'border-line-strong bg-white/[0.02] hover:border-sky-400/40',
+                  )}
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    {file && preview ? (
+                      <motion.div key="preview" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="flex flex-col items-center gap-4 p-5 sm:flex-row">
+                        <div className="relative size-36 shrink-0 overflow-hidden rounded-xl border border-line bg-white p-2">
+                          <img src={preview} alt="Selected QR code" className="size-full object-contain" />
+                          <span className="pointer-events-none absolute inset-x-0 h-1/3 bg-gradient-to-b from-transparent via-sky-400/40 to-transparent animate-scan-line" />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1 text-center sm:text-left">
+                          <p className="truncate text-sm font-medium text-white">{file.name}</p>
+                          <p className="font-mono text-xs text-slate-500">{(file.size / 1024).toFixed(1)} KB · {file.type.replace('image/', '').toUpperCase()}</p>
+                          <p className="text-xs text-slate-400">The server decodes this image with OpenCV + PyZbar, then inspects the URL.</p>
+                        </div>
+                        <Button type="button" variant="ghost" size="sm" icon={X} onClick={() => { setFile(null); if (fileInput.current) fileInput.current.value = ''; }}>Remove</Button>
+                      </motion.div>
+                    ) : (
+                      <motion.label key="drop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex cursor-pointer flex-col items-center gap-3 px-6 py-10 text-center">
+                        <motion.span animate={dragOver ? { y: -4, scale: 1.08 } : { y: 0, scale: 1 }} className="flex size-14 items-center justify-center rounded-2xl border border-sky-400/25 bg-sky-400/10 text-sky-300">
+                          <CloudUpload className="size-7" />
+                        </motion.span>
+                        <span className="text-sm font-medium text-white">{dragOver ? 'Drop to upload' : 'Drop a QR code image here'}</span>
+                        <span className="text-xs text-slate-500">PNG, JPEG, GIF, WEBP or BMP · max 5 MB · or<span className="text-sky-300 underline-offset-2 hover:underline">browse files</span></span>
+                        <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" onChange={(e) => acceptFile(e.target.files?.[0])} className="sr-only" />
+                      </motion.label>
+                    )}
+                  </AnimatePresence>
+                </div>
+                <div className="flex items-center gap-3 text-xs text-slate-500">
+                  <span className="h-px flex-1 bg-line" /> or paste the decoded URL <span className="h-px flex-1 bg-line" />
+                </div>
+                <InputField icon={ImageUp} value={content} onChange={(e) => setContent(e.target.value)} placeholder="https://qr-pay-auth.xyz/verify?token=…" className="font-mono text-[13px]" />
+              </>
+            )}
+          </motion.div>
+        </AnimatePresence>
+
+        <AlertSlot tone="error" message={validation} onDismiss={() => setValidation(null)} className="mt-4" />
+      </div>
+
+      {/* Samples + actions */}
+      <div className="flex flex-col gap-4 border-t border-line bg-ink-950/30 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="flex items-center gap-1.5 text-xs text-slate-500"><Sparkles className="size-3.5 text-sky-300" /> Try a sample:</span>
+          {samplePrompts[channel].map((s) => (
+            <button
+              key={s.title}
+              type="button"
+              onClick={() => {
+                setContent(s.text);
+                if (s.sender) setEmailSender(s.sender);
+                if (s.subject) setEmailSubject(s.subject);
+                setValidation(null);
+              }}
+              className="rounded-lg border border-line bg-white/[0.03] px-2.5 py-1 text-xs text-slate-300 transition hover:-translate-y-px hover:border-sky-400/40 hover:text-white"
+            >
+              {s.title}
+            </button>
+          ))}
         </div>
-
-      </form>
-    </div>
+        <div className="flex shrink-0 gap-2">
+          <Button type="button" variant="ghost" icon={Eraser} onClick={clear} disabled={loading}>Clear</Button>
+          <Button type="submit" icon={ScanSearch} loading={loading} disabled={!canSubmit} className="flex-1 lg:flex-none">
+            {loading ? 'Analyzing…' : 'Analyze threat'}
+          </Button>
+        </div>
+      </div>
+    </form>
   );
 };

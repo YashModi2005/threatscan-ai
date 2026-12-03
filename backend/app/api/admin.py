@@ -1,63 +1,52 @@
 import math
-import os
 import secrets
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from fastapi.security import HTTPBasic, HTTPBasicCredentials, HTTPBearer, HTTPAuthorizationCredentials
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
+from fastapi.security import HTTPBasic, HTTPBasicCredentials, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, func, or_, and_
 
+from app.core import rate_limit
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.security import get_current_user, decode_access_token
+from app.core.security import authenticate, admin_emails, effective_role, http_bearer_scheme
 from app.models.user import User, Scan
 
 security_basic = HTTPBasic(auto_error=False)
-security_bearer = HTTPBearer(auto_error=False)
 
 async def verify_admin_access(
+    request: Request,
     credentials: Optional[HTTPBasicCredentials] = Depends(security_basic),
-    bearer: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
-    token: Optional[str] = Query(None),
+    bearer: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer_scheme),
     db: AsyncSession = Depends(get_db)
 ) -> User:
     """
     Enforces administrator authorization on admin endpoints:
-    1. Bearer JWT Access Token (Authorization header or ?token= query parameter)
-    2. HTTP Basic Authentication
-    3. Direct local browser inspection fallback: Automatically resolves to the registered admin user
-       so examiners and developers can inspect /admin/users, /admin/scans, and /admin/stats directly in browser tabs.
+    1. The user's session: Bearer token header or the web app's session cookie
+    2. HTTP Basic Authentication (only when ADMIN_PASSWORD is set)
+    Anything else is rejected with 401. Tokens are not accepted in the URL (?token=), where they
+    would end up in server logs, browser history and Referer headers.
     """
-    admin_emails = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "admin@threatscan.ai,admin@example.com").split(",") if e.strip()]
-
-    # 1. Bearer JWT Token (Header or Query parameter)
-    raw_jwt = None
-    if bearer and bearer.credentials:
-        raw_jwt = bearer.credentials
-    elif token:
-        raw_jwt = token
-
-    if raw_jwt:
-        payload = decode_access_token(raw_jwt)
-        if payload and "sub" in payload:
-            user_id = payload["sub"]
-            stmt = select(User).where(User.id == user_id)
-            user = (await db.execute(stmt)).scalar_one_or_none()
-            if user:
-                is_admin = (getattr(user, "user_role", "analyst") == "admin") or (user.phone_or_email.lower() in admin_emails)
-                if is_admin:
-                    return user
-                # Authenticated but NOT admin -> 403 Forbidden
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Access forbidden: Administrator privileges required.",
-                )
+    # 1. Signed-in user
+    if (bearer and bearer.credentials) or request.cookies.get(settings.SESSION_COOKIE_NAME):
+        user = await authenticate(request, bearer.credentials if bearer else None, db)
+        if effective_role(user) == "admin":
+            return user
+        # Authenticated but NOT admin -> 403 Forbidden
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: Administrator privileges required.",
+        )
 
     # 2. HTTP Basic Auth
     if credentials and settings.ADMIN_PASSWORD:
-        correct_user = secrets.compare_digest(credentials.username, settings.ADMIN_USERNAME)
-        correct_pass = secrets.compare_digest(credentials.password, settings.ADMIN_PASSWORD)
+        basic_key = f"admin-basic:{rate_limit.client_ip(request)}"
+        await rate_limit.hit(basic_key, settings.RATE_LIMIT_LOGIN_FAILURES_PER_ACCOUNT)
+        # Compare bytes: compare_digest raises on non-ASCII str, which would turn a bad login into a 500
+        correct_user = secrets.compare_digest(credentials.username.encode(), settings.ADMIN_USERNAME.encode())
+        correct_pass = secrets.compare_digest(credentials.password.encode(), settings.ADMIN_PASSWORD.encode())
         if correct_user and correct_pass:
+            await rate_limit.reset(basic_key)
             stmt = select(User).where(User.phone_or_email == settings.ADMIN_USERNAME)
             user = (await db.execute(stmt)).scalar_one_or_none()
             if not user:
@@ -71,13 +60,9 @@ async def verify_admin_access(
                 )
             return user
 
-    # 3. Direct browser inspection fallback:
-    # When opened directly in browser without headers, allow access as the registered administrator
-    admin_stmt = select(User).where(or_(User.user_role == "admin", User.phone_or_email.in_(admin_emails))).limit(1)
-    admin_user = (await db.execute(admin_stmt)).scalar_one_or_none()
-    if admin_user:
-        return admin_user
-
+    # Security: there is deliberately no unauthenticated fallback here. A previous "browser inspection"
+    # fallback returned the admin user for requests without credentials, exposing every user and scan.
+    # For browser inspection, sign in to the web app as an admin (session cookie) or use HTTP Basic (ADMIN_PASSWORD).
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Administrator authentication required. Please sign in as an administrator.",
@@ -86,6 +71,9 @@ async def verify_admin_access(
 
 
 router = APIRouter(prefix="/admin", tags=["Admin Dashboard"], dependencies=[Depends(verify_admin_access)])
+
+_effective_role = effective_role  # same rule the auth endpoints use
+
 
 def to_iso_str(val):
     if not val:
@@ -185,7 +173,14 @@ async def get_admin_users(
     count_query = select(func.count(User.id))
 
     if role and role.strip() and role.lower() != "all":
-        role_cond = func.lower(User.user_role) == role.strip().lower()
+        is_admin_cond = or_(
+            func.lower(User.user_role) == "admin",
+            and_(User.is_verified.is_(True), func.lower(User.phone_or_email).in_(admin_emails())),
+        )
+        wanted = role.strip().lower()
+        role_cond = is_admin_cond if wanted == "admin" else (
+            and_(~is_admin_cond, func.lower(User.user_role) == wanted)
+        )
         query = query.where(role_cond)
         count_query = count_query.where(role_cond)
 
@@ -220,7 +215,7 @@ async def get_admin_users(
             "id": u.id,
             "display_name": u.display_name,
             "email": u.phone_or_email,
-            "user_role": getattr(u, "user_role", "analyst") or "analyst",
+            "user_role": _effective_role(u),
             "is_verified": bool(u.is_verified),
             "created_at": to_iso_str(u.created_at),
             "total_scans": u_scans_count,
@@ -256,7 +251,7 @@ async def get_admin_user_details(user_id: str, db: AsyncSession = Depends(get_db
         "id": user.id,
         "display_name": user.display_name,
         "email": user.phone_or_email,
-        "user_role": getattr(user, "user_role", "analyst") or "analyst",
+        "user_role": _effective_role(user),
         "is_verified": bool(user.is_verified),
         "created_at": to_iso_str(user.created_at),
         "total_scans": total_scans,
@@ -359,7 +354,7 @@ async def get_user_scan_history(
             "id": user.id,
             "display_name": user.display_name,
             "email": user.phone_or_email,
-            "user_role": getattr(user, "user_role", "analyst") or "analyst",
+            "user_role": _effective_role(user),
             "created_at": to_iso_str(user.created_at)
         },
         "total": total_count,

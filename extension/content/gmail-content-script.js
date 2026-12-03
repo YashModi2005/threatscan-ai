@@ -13,8 +13,16 @@
 (function () {
   'use strict';
 
-  const DEFAULT_BACKEND_URL = 'http://127.0.0.1:8500';
-  const WEB_APP_URL = 'http://localhost:5173';
+  const WEB_APP_URL = 'http://localhost:5200';
+
+  // Sender names, domains and server text end up in Gmail's DOM: escape them before using innerHTML
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // Inline onclick="" handlers are blocked by Gmail's Content Security Policy, so wire Dismiss in JS
+  const wireDismiss = (banner) => {
+    const btn = banner.querySelector('.threatscan-dismiss-btn');
+    if (btn) btn.addEventListener('click', () => banner.remove());
+  };
 
   console.log('[ThreatScanAI] Gmail Pre-Click Protection Engine Active');
 
@@ -34,17 +42,6 @@
     'notifications.freelancer.com', 'learnprompting.org', 'coursera.org',
     'udemy.com', 'medium.com', 'twitter.com', 'x.com'
   ];
-
-  async function getSettings() {
-    return new Promise((resolve) => {
-      chrome.storage.local.get(['backendUrl', 'authToken'], (result) => {
-        resolve({
-          backendUrl: (result.backendUrl || DEFAULT_BACKEND_URL).replace(/\/+$/, ''),
-          authToken: result.authToken || ''
-        });
-      });
-    });
-  }
 
   const ICONS = {
     shield: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
@@ -386,7 +383,7 @@
 
       <div class="threatscan-tt-category">
         <span class="threatscan-tt-cat-label">Category:</span>
-        <span class="threatscan-tt-cat-val">${category}</span>
+        <span class="threatscan-tt-cat-val">${esc(category)}</span>
       </div>
 
       <div class="threatscan-tt-divider"></div>
@@ -394,21 +391,21 @@
       <div class="threatscan-tt-signals">
         <div class="threatscan-tt-sig-row">
           <span class="threatscan-tt-sig-icon">👤</span>
-          <span class="threatscan-tt-sig-text">Sender: <strong>${domain}</strong> (${triageData.senderVerified ? 'Verified Platform' : 'Standard Delivery'})</span>
+          <span class="threatscan-tt-sig-text">Sender: <strong>${esc(domain)}</strong> (${triageData.senderVerified ? 'Verified Platform' : 'Standard Delivery'})</span>
         </div>
         <div class="threatscan-tt-sig-row">
           <span class="threatscan-tt-sig-icon">🔗</span>
-          <span class="threatscan-tt-sig-text">${triageData.linkRisk || 'Clean (0 Malicious Links)'}</span>
+          <span class="threatscan-tt-sig-text">${esc(triageData.linkRisk || 'Clean (0 Malicious Links)')}</span>
         </div>
         <div class="threatscan-tt-sig-row">
           <span class="threatscan-tt-sig-icon">🧠</span>
-          <span class="threatscan-tt-sig-text">${triageData.intentRisk || 'Normal Intent'}</span>
+          <span class="threatscan-tt-sig-text">${esc(triageData.intentRisk || 'Normal Intent')}</span>
         </div>
       </div>
 
       <div class="threatscan-tt-footer">
         <span class="threatscan-tt-adv-icon">🛡️</span>
-        <span class="threatscan-tt-adv-text">${recommendation}</span>
+        <span class="threatscan-tt-adv-text">${esc(recommendation)}</span>
       </div>
     `;
 
@@ -560,14 +557,11 @@
     }
 
     try {
-      const settings = await getSettings();
-
+      // The background worker attaches the signed-in account's token itself
       const response = await new Promise((resolve, reject) => {
         chrome.runtime.sendMessage({
           action: 'scanEmail',
           payload: {
-            backendUrl: settings.backendUrl,
-            authToken: settings.authToken,
             content: data.body || '(Empty email body)',
             email_sender: data.sender,
             email_subject: data.subject
@@ -577,7 +571,9 @@
             return reject(new Error(chrome.runtime.lastError.message));
           }
           if (!res || !res.success) {
-            return reject(new Error((res && res.error) || 'Backend error'));
+            const e = new Error((res && res.error) || 'Backend error');
+            e.code = res && res.code;
+            return reject(e);
           }
           resolve(res.data);
         });
@@ -586,10 +582,15 @@
       injectVerdictBanner(data.bodyEl, response);
 
     } catch (err) {
+      if (err.code === 'AUTH_REQUIRED') {
+        // Don't show an offline "verdict" as if it came from the server: ask the user to sign in
+        injectNoticeBanner(err.message, 'error');
+        return;
+      }
       console.warn('[ThreatScanAI] Backend offline or remote. Executing standalone client-side triage:', err);
       // Standalone Fallback: Run local heuristic engine directly in browser with 0 external dependency
       const localVerdict = evaluateInstantHeuristics(data);
-      injectVerdictBanner(data.bodyEl, localVerdict);
+      injectVerdictBanner(data.bodyEl, { ...localVerdict, offline: true });
     } finally {
       btn.disabled = false;
       btn.innerHTML = `${ICONS.shield}<span>Re-Scan Email</span>`;
@@ -616,18 +617,20 @@
           </div>
           <div>
             <h4 class="threatscan-banner-title">
-              ${isThreat ? '⚠️ THREAT DETECTED: ' : isMedium ? '⚠️ SUSPICIOUS INTENT: ' : '🛡️ EMAIL VERIFIED: '}
-              ${category}
+              ${result.offline ? 'OFFLINE ESTIMATE: ' : isThreat ? '⚠️ THREAT DETECTED: ' : isMedium ? '⚠️ SUSPICIOUS INTENT: ' : '🛡️ EMAIL VERIFIED: '}
+              ${esc(category)}
             </h4>
           </div>
         </div>
         <div class="threatscan-badge">
-          ${(result.risk_tier || 'SAFE').toUpperCase()} (${score}/100)
+          ${esc((result.risk_tier || 'SAFE').toUpperCase())} (${score}/100)
         </div>
       </div>
 
       <p class="threatscan-banner-desc">
-        ${isThreat 
+        ${result.offline
+          ? '<strong>Server unreachable:</strong> only quick local checks ran, so this is not a full verdict. Try again when ThreatScanAI is online.'
+          : isThreat
           ? '<strong>High Risk:</strong> Malicious zero-day phishing patterns detected. Do not click links or download attachments.' 
           : isMedium 
           ? '<strong>Warning:</strong> Urgency signals or unverified external links detected. Inspect with caution.' 
@@ -639,11 +642,12 @@
           <span>View Full Forensic Report in ThreatScanAI SOC</span>
           ${ICONS.external}
         </a>
-        <button type="button" class="threatscan-dismiss-btn" onclick="this.closest('.threatscan-verdict-banner').remove()">
+        <button type="button" class="threatscan-dismiss-btn">
           Dismiss
         </button>
       </div>
     `;
+    wireDismiss(banner);
 
     const targetBody = bodyEl || document.querySelector('div.a3s.aiL') || document.querySelector('div.a3s');
     if (targetBody && targetBody.parentElement) {
@@ -669,14 +673,15 @@
         </div>
       </div>
       <p class="threatscan-banner-desc" style="color:#475569;">
-        ${message}
+        ${esc(message)}
       </p>
       <div class="threatscan-banner-actions">
-        <button type="button" class="threatscan-dismiss-btn" onclick="this.closest('.threatscan-verdict-banner').remove()">
+        <button type="button" class="threatscan-dismiss-btn">
           Dismiss
         </button>
       </div>
     `;
+    wireDismiss(banner);
 
     const targetBody = document.querySelector('div.a3s.aiL') || document.querySelector('div.a3s');
     if (targetBody && targetBody.parentElement) {

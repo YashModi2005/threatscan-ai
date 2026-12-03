@@ -1,123 +1,90 @@
 /**
  * ThreatScanAI — Background Service Worker (Manifest V3)
- * Proxies API calls from Gmail (HTTPS) to localhost backend (HTTP) bypassing Mixed-Content and CSP restrictions.
- * Automatically obtains and persists an authentic JWT token so scans NEVER fail.
+ * Proxies API calls from Gmail (HTTPS) to the backend, bypassing Mixed-Content and CSP restrictions.
+ *
+ * Authentication: the user signs in from the extension popup with their own ThreatScan account; the
+ * popup stores that account's token in chrome.storage.local. There is no automatic fallback account:
+ * scans always belong to the signed-in user.
  */
 
 const DEFAULT_BACKEND_URL = 'http://127.0.0.1:8500';
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  // Only this extension's own content scripts and popup may use the proxy
+  if (sender.id !== chrome.runtime.id) return false;
+
   if (request.action === 'scanEmail') {
-    handleScanEmail(request.payload)
+    handleScanEmail(request.payload || {})
       .then((data) => sendResponse({ success: true, data }))
-      .catch((err) => sendResponse({ success: false, error: err.message || 'Backend connection failed' }));
+      .catch((err) => sendResponse({ success: false, error: err.message || 'Backend connection failed', code: err.code }));
     return true; // Keep message channel open for async response
   }
 
   if (request.action === 'checkHealth') {
-    const url = request.url || DEFAULT_BACKEND_URL;
-    checkHealth(url)
+    getSettings()
+      .then((s) => checkHealth(s.backendUrl))
       .then((status) => sendResponse({ success: true, status }))
       .catch(() => sendResponse({ success: false, status: 'offline' }));
     return true;
   }
+  return false;
 });
 
-async function getOrFetchAuthToken(backendUrl) {
-  // 1. Check local storage
-  const stored = await new Promise((resolve) => {
-    chrome.storage.local.get(['authToken'], resolve);
-  });
-  if (stored && stored.authToken) {
-    return stored.authToken;
-  }
-
-  // 2. Fetch fresh token from backend session
-  try {
-    const res = await fetch(`${backendUrl}/api/v1/auth/google`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id_token: 'mock-google-token' })
+function getSettings() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(['backendUrl', 'authToken'], (result) => {
+      resolve({
+        backendUrl: (result.backendUrl || DEFAULT_BACKEND_URL).replace(/\/+$/, ''),
+        authToken: result.authToken || '',
+      });
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.access_token) {
-        chrome.storage.local.set({ authToken: data.access_token });
-        return data.access_token;
-      }
-    }
-  } catch (err) {
-    console.warn('[ThreatScanAI] Auto-token retrieval warning:', err);
-  }
-  return null;
+  });
+}
+
+function authRequired(message) {
+  const err = new Error(message);
+  err.code = 'AUTH_REQUIRED';
+  return err;
 }
 
 async function handleScanEmail(payload) {
-  const backendUrl = (payload.backendUrl || DEFAULT_BACKEND_URL).replace(/\/+$/, '');
-  
-  // Ensure valid token is attached
-  let token = payload.authToken || await getOrFetchAuthToken(backendUrl);
+  // Backend URL and token come from the extension's own storage, never from the page
+  const { backendUrl, authToken } = await getSettings();
+  if (!authToken) {
+    throw authRequired('Sign in from the ThreatScanAI extension popup to scan emails.');
+  }
 
   const formData = new FormData();
   formData.append('channel', 'email');
-  formData.append('content', payload.content || '(Empty body)');
-  if (payload.email_sender) formData.append('email_sender', payload.email_sender);
-  if (payload.email_subject) formData.append('email_subject', payload.email_subject);
+  formData.append('content', String(payload.content || '(Empty body)').slice(0, 100000));
+  if (payload.email_sender) formData.append('email_sender', String(payload.email_sender).slice(0, 1000));
+  if (payload.email_subject) formData.append('email_subject', String(payload.email_subject).slice(0, 1000));
 
-  const headers = {};
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
+  const response = await fetch(`${backendUrl}/api/v1/scans`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${authToken}` },
+    body: formData,
+  });
 
-  const targetUrl = `${backendUrl}/api/v1/scans`;
-  let response;
-
-  try {
-    response = await fetch(targetUrl, {
-      method: 'POST',
-      headers: headers,
-      body: formData
-    });
-  } catch (netErr) {
-    if (backendUrl.includes('localhost')) {
-      const fallbackUrl = targetUrl.replace('localhost', '127.0.0.1');
-      response = await fetch(fallbackUrl, {
-        method: 'POST',
-        headers: headers,
-        body: formData
-      });
-    } else {
-      throw netErr;
-    }
-  }
-
-  // If 401, refresh token and retry
   if (response.status === 401) {
-    token = await getOrFetchAuthToken(backendUrl);
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-      response = await fetch(targetUrl, {
-        method: 'POST',
-        headers: headers,
-        body: formData
-      });
-    }
+    // Expired or revoked: forget it so the popup shows the sign-in form
+    await chrome.storage.local.remove('authToken');
+    throw authRequired('Your ThreatScanAI session expired. Sign in again from the extension popup.');
   }
 
   if (!response.ok) {
     let errMsg = `Server returned HTTP ${response.status}`;
     try {
       const errJson = await response.json();
-      errMsg = errJson.detail || errJson.message || errMsg;
-    } catch {}
+      if (typeof errJson.detail === 'string') errMsg = errJson.detail;
+    } catch { /* non-JSON error body */ }
     throw new Error(errMsg);
   }
 
-  return await response.json();
+  return response.json();
 }
 
 async function checkHealth(url) {
-  const cleanUrl = (url || DEFAULT_BACKEND_URL).replace(/\/+$/, '');
-  const res = await fetch(`${cleanUrl}/`, { method: 'GET' });
+  const res = await fetch(`${url}/`, { method: 'GET' });
   return res.ok ? 'online' : 'offline';
 }

@@ -1,445 +1,220 @@
 import React, { useState } from 'react';
-import type { ScanResponse, RiskTier } from '../types/scan';
-import { 
-  AlertTriangle, 
-  ShieldCheck, 
-  ShieldAlert, 
-  Cpu, 
-  AlertOctagon,
-  Bot,
-  Send,
-  Loader2,
-  CheckCircle2
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  AlertOctagon, AlertTriangle, ClipboardList, Cpu, Globe, Info, LayoutList, Mail, QrCode, ShieldAlert, ShieldCheck,
+  TrendingDown, TrendingUp, Tags, type LucideIcon,
 } from 'lucide-react';
+import type { ScanResponse } from '../types/scan';
+import { cn, formatDateTime, tierStyle } from '../lib/ui';
+import { fadeUp, panelSwap, stagger } from '../lib/motion';
 import { HeaderAnalysisView } from './HeaderAnalysisView';
 import { LinkThreatView } from './LinkThreatView';
 import { ExportButton } from './ExportButton';
-import { api } from '../services/api';
+import { RiskGauge, SeverityScale } from './results/RiskGauge';
+import { explainFactor } from './results/explain';
+import { ScanAssistantPanel } from './results/ScanAssistantPanel';
+import { ChannelBadge, RiskBadge, Tag } from './ui/Badges';
+import { SegmentedTabs } from './ui/SegmentedTabs';
+import { AlertSlot, EmptyState } from './ui/States';
 
-interface StagedVerdictRevealProps {
-  scan: ScanResponse;
-}
+type Tab = 'overview' | 'links' | 'headers';
 
-export const StagedVerdictReveal: React.FC<StagedVerdictRevealProps> = ({ scan }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'headers' | 'links'>('overview');
+const tierIcon: Record<string, LucideIcon> = { Critical: AlertOctagon, High: ShieldAlert, Medium: AlertTriangle, Low: ShieldCheck };
+const keywordTone = { high: 'Critical', medium: 'Medium', low: 'Low' } as const;
 
-  // Interactive AI Questions state
-  const [aiQuestion, setAiQuestion] = useState('');
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiQaHistory, setAiQaHistory] = useState<Array<{ question: string; answer: string; source: string }>>([]);
+const Section: React.FC<{ title: string; icon: LucideIcon; children: React.ReactNode; aside?: React.ReactNode; className?: string }> = ({ title, icon: Icon, children, aside, className }) => (
+  <motion.section variants={fadeUp} className={cn('panel p-5 sm:p-6', className)}>
+    <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <h2 className="flex items-center gap-2 text-[15px] font-semibold"><Icon className="size-4 text-sky-300" />{title}</h2>
+      {aside}
+    </header>
+    {children}
+  </motion.section>
+);
 
-  const handleAskScanAi = async (questionText?: string) => {
-    const q = questionText || aiQuestion;
-    if (!q.trim() || aiLoading) return;
+export const StagedVerdictReveal: React.FC<{ scan: ScanResponse }> = ({ scan }) => {
+  const [tab, setTab] = useState<Tab>('overview');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const t = tierStyle(scan.risk_tier);
+  const TierIcon = tierIcon[t.label] ?? ShieldCheck;
+  const links = scan.link_analysis ?? [];
+  const factors = (scan.shap_explanations ?? []).map(explainFactor);
+  const maxWeight = Math.max(40, ...factors.map((f) => f.weight));
+  const keywords = scan.suspicious_keywords ?? [];
+  const recommendations = scan.security_recommendations ?? [];
 
-    setAiLoading(true);
-    setAiQuestion('');
-
-    try {
-      const fullContextMessage = `[Scan Context: Channel=${scan.channel}, Category=${scan.detected_category}, Tier=${scan.risk_tier}, Score=${scan.risk_score}/100, Text="${scan.raw_input.slice(0, 120)}"] User Question: ${q}`;
-      const historyPayload = aiQaHistory.flatMap(item => [
-        { role: 'user', content: item.question },
-        { role: 'assistant', content: item.answer }
-      ]);
-      const res = await api.askAssistant(fullContextMessage, historyPayload);
-      setAiQaHistory(prev => [...prev, { question: q, answer: res.response, source: res.source }]);
-    } catch (err: any) {
-      console.error(err);
-      setAiQaHistory(prev => [...prev, {
-        question: q,
-        answer: `⚠️ **Ollama AI Error:** ${err.message || 'Could not connect to local Ollama AI'}. Please verify that Ollama is running on http://localhost:11434`,
-        source: "System Error"
-      }]);
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  const getTierTheme = (tier: RiskTier) => {
-    switch (tier) {
-      case 'Critical':
-      case 'CRITICAL' as any:
-        return {
-          badge: 'bg-rose-50 text-rose-700 border-rose-200',
-          gauge: '#DC2626',
-          bgBanner: 'bg-rose-50/70 border-rose-200',
-          icon: AlertOctagon,
-          titleColor: 'text-rose-700'
-        };
-      case 'High':
-      case 'HIGH' as any:
-        return {
-          badge: 'bg-orange-50 text-orange-700 border-orange-200',
-          gauge: '#EA580C',
-          bgBanner: 'bg-orange-50/70 border-orange-200',
-          icon: ShieldAlert,
-          titleColor: 'text-orange-700'
-        };
-      case 'Medium':
-      case 'MEDIUM' as any:
-        return {
-          badge: 'bg-amber-50 text-amber-700 border-amber-200',
-          gauge: '#F59E0B',
-          bgBanner: 'bg-amber-50/70 border-amber-200',
-          icon: AlertTriangle,
-          titleColor: 'text-amber-700'
-        };
-      case 'Low':
-      case 'LOW' as any:
-      default:
-        return {
-          badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-          gauge: '#16A34A',
-          bgBanner: 'bg-emerald-50/70 border-emerald-200',
-          icon: ShieldCheck,
-          titleColor: 'text-emerald-700'
-        };
-    }
-  };
-
-  const theme = getTierTheme(scan.risk_tier);
-  const TierIcon = theme.icon;
-
-  const quickQuestions = [
-    "What specific risk was detected?",
-    "How should I protect my accounts?",
-    "Is this a zero-day phishing link?",
-    "Why was this risk tier assigned?"
+  const tabs = [
+    { value: 'overview' as const, label: 'Overview', icon: LayoutList },
+    ...(links.length ? [{ value: 'links' as const, label: 'Links', icon: Globe, count: links.length }] : []),
+    ...(scan.header_analysis ? [{ value: 'headers' as const, label: 'Email headers', icon: Mail }] : []),
   ];
 
   return (
-    <div className="space-y-6">
-      
-      {/* ─── 1. Main Verdict Header Card ─── */}
-      <div className="rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-card bg-white transition-all">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-slate-100">
-          
-          {/* Left: Summary */}
-          <div className="space-y-3">
-            <div className="flex items-center space-x-2.5">
-              <span className="text-xs font-mono font-bold text-slate-500 uppercase tracking-wider">
-                Threat Forensics Result
+    <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
+      {/* Verdict hero */}
+      <motion.section variants={fadeUp} className="panel relative overflow-hidden">
+        <div aria-hidden className="pointer-events-none absolute -left-28 -top-28 size-96" style={{ background: `radial-gradient(closest-side, ${t.color}, transparent)`, opacity: 0.12 }} />
+        <div className="relative flex flex-col items-center gap-6 p-6 sm:p-8 md:flex-row md:items-center">
+          <RiskGauge score={scan.risk_score} tier={scan.risk_tier} />
+          <div className="w-full min-w-0 flex-1 space-y-4 text-center md:text-left">
+            <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
+              <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium', t.bg, t.border, t.text)}>
+                <TierIcon className="size-4" /> {t.label} risk
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs font-mono text-slate-500">ID: {scan.id}</span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs font-mono uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">
-                {scan.channel}
-              </span>
-            </div>
-
-            <div className="flex items-center space-x-3">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center border ${theme.badge}`}>
-                <TierIcon className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 font-heading">
-                  {scan.detected_category}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Analyzed in <span className="font-semibold text-slate-700">{scan.detected_language}</span> language
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Right: Risk Gauge & Score Badge */}
-          <div className="flex items-center space-x-6 bg-slate-50 p-4 rounded-2xl border border-slate-200 shrink-0">
-            {/* SVG Circular Risk Gauge */}
-            <div className="relative w-20 h-20 flex items-center justify-center">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-                <path
-                  className="text-slate-200"
-                  strokeWidth="3.5"
-                  stroke="currentColor"
-                  fill="none"
-                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                />
-                <path
-                  strokeDasharray={`${scan.risk_score}, 100`}
-                  stroke={theme.gauge}
-                  strokeWidth="3.8"
-                  strokeLinecap="round"
-                  fill="none"
-                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                />
-              </svg>
-              <div className="absolute flex flex-col items-center justify-center text-center">
-                <span className="text-lg font-black text-slate-900 font-heading leading-none">
-                  {Math.round(scan.risk_score)}
-                </span>
-                <span className="text-[9px] font-mono font-bold text-slate-400">/100</span>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold font-heading border ${theme.badge}`}>
-                {scan.risk_tier.toUpperCase()} TIER
-              </span>
-              <p className="text-[11px] text-slate-500 font-medium">Hybrid ML Risk Score</p>
-            </div>
-          </div>
-
-        </div>
-
-        {/* Action Bar (Export & Copy) */}
-        <div className="pt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setActiveTab('overview')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                activeTab === 'overview'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              Overview &amp; Evidence
-            </button>
-            {scan.link_analysis && scan.link_analysis.length > 0 && (
-              <button
-                onClick={() => setActiveTab('links')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center space-x-1.5 ${
-                  activeTab === 'links'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <span>Links ({scan.link_analysis.length})</span>
-              </button>
-            )}
-            {scan.header_analysis && (
-              <button
-                onClick={() => setActiveTab('headers')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center space-x-1.5 ${
-                  activeTab === 'headers'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <span>MIME Headers</span>
-              </button>
-            )}
-          </div>
-
-          <ExportButton scanId={scan.id} />
-        </div>
-      </div>
-
-      {/* ─── 2. Tab Content Views ─── */}
-      {activeTab === 'links' && scan.link_analysis && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-card">
-          <LinkThreatView links={scan.link_analysis} />
-        </div>
-      )}
-
-      {activeTab === 'headers' && scan.header_analysis && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-card">
-          <HeaderAnalysisView analysis={scan.header_analysis} />
-        </div>
-      )}
-
-      {activeTab === 'overview' && (
-        <div className="space-y-6">
-          
-          {/* AI Risk Factor Breakdown */}
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-card space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center space-x-2">
-                <Cpu className="w-5 h-5 text-blue-600" />
-                <h3 className="text-base font-bold text-slate-900 font-heading">
-                  AI Risk Factor &amp; Evidence Breakdown
-                </h3>
-              </div>
-              <span className="text-[11px] font-medium text-slate-600 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full">
-                🔍 Step-by-Step Clues Explained
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Here is a clear, simple explanation of every clue detected in this message and how it affected your overall safety score. Clues in <strong className="text-rose-600">Red (+ Threat)</strong> raised the risk, while clues in <strong className="text-emerald-600">Green (- Safe)</strong> show normal, legitimate behavior:
-            </p>
-
-            <div className="space-y-3 pt-2">
-              {scan.shap_explanations && scan.shap_explanations.length > 0 ? (
-                scan.shap_explanations.map((shap, idx) => {
-                  const isPositive = shap.impact_direction === 'increases_risk' || shap.weight > 0;
-                  const weightVal = Math.abs(shap.weight || 20);
-
-                  // Clean & Humanize any technical jargon
-                  let title = (shap.feature_name || '').trim().replace(/Suspicious\s+Suspicious/gi, 'Suspicious');
-                  let desc = (shap.plain_text || '').trim();
-
-                  if (title.includes('Urgency / Spam Phrasing') || title.includes('Urgent Language') || title.includes('High-Pressure Phrasing')) {
-                    title = '⚠️ High-Pressure or Threatening Words Detected';
-                  } else if (title.includes('Account Suspension Threat') || title.includes('Account Threat')) {
-                    title = '🚨 Urgent Warning Combined with Link (Phishing Trap)';
-                  } else if (title.includes('XGBoost') || title.includes('ML URL Forensics') || title.includes('AI Model URL Safety')) {
-                    title = isPositive 
-                      ? '🚨 Website Link Flagged by AI Safety Model'
-                      : '🛡️ Website Link Passed AI Safety Inspection';
-                  } else if (title.includes('Zero-Day') || title.includes('Domain Registration')) {
-                    title = '🚨 Brand New Website (Registered Under 14 Days Ago)';
-                  } else if (title.includes('Hyperlink Text Mismatch') || title.includes('Text Mismatch')) {
-                    title = '⚠️ Misleading Link (Display Name Does Not Match Destination)';
-                  } else if (title.includes('Email Header Spoofing') || title.includes('Sender Mismatch')) {
-                    title = "⚠️ Fake Sender Identity (Email Address Does Not Match Name)";
-                  } else if (title.includes('Link Shortener') || title.includes('Shortener Obfuscation')) {
-                    title = '⚠️ Hidden Real Address (Link Shortener Detected)';
-                  } else if (title.includes('High-Risk TLD') || title.includes('Domain Extension')) {
-                    title = '⚠️ Website Uses Suspicious / Cheap Domain Extension';
-                  } else if (title.includes('APK Download') || title.includes('Dangerous App')) {
-                    title = '🚨 Dangerous Phone App File Attached (.APK)';
-                  } else if (title.includes('WhatsApp Viral') || title.includes('Forwarded')) {
-                    title = "⚠️ Frequently Forwarded WhatsApp Message";
-                  } else if (title.includes('Standard Content') || title.includes('No Suspicious Signals')) {
-                    title = '✅ No Suspicious Signals Detected';
-                  }
-
-                  if (desc.includes('UCI Phishing Websites dataset') || desc.includes('XGBoost model') || desc.includes('0.0% likely phishing')) {
-                    if (!isPositive) {
-                      desc = 'Our AI security engine checked the website link structure (spelling, domain name, characters, and length) and found normal characteristics with zero deception indicators. This normal behavior helps lower the overall threat score.';
-                    } else {
-                      desc = 'Our AI security engine inspected the website link and found structural patterns commonly seen in scam websites (such as deceptive subdomains or suspicious character arrangements).';
-                    }
-                  } else if (desc.includes("matches high-risk pattern for 'Suspicious Urgency / Spam'") || desc.includes("Suspicious Urgency / Spam")) {
-                    desc = "This message uses urgent or threatening language (such as 'account will be blocked', 'immediate action required', or 'update now'). Scammers use this trick to panic people so they act quickly without checking if the message is genuine.";
-                  } else if (desc.includes("Unverified external link embedded inside an urgent bank account suspension")) {
-                    desc = "This message contains both a threatening warning (like account blockage) AND an external link to click. This is the #1 tactic used in cyber fraud to scare people into entering passwords, PINs, or bank details on a fake website.";
-                  } else if (desc.includes("zero-day phishing infrastructure")) {
-                    desc = "The website in this link was created less than 14 days ago. Fraudsters create brand new websites quickly to launch scam campaigns before security filters can detect them.";
-                  }
-
-                  return (
-                    <div key={idx} className="p-4 bg-slate-50/90 hover:bg-slate-50 rounded-2xl border border-slate-200 transition-all space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-bold text-slate-900 text-sm">
-                          {title}
-                        </span>
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold font-mono tracking-tight shadow-sm ${
-                          isPositive 
-                            ? 'bg-rose-100 text-rose-800 border border-rose-200' 
-                            : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                        }`}>
-                          {isPositive ? `+${weightVal.toFixed(1)} Threat Impact` : `-${weightVal.toFixed(1)} Safe Factor`}
-                        </span>
-                      </div>
-                      
-                      <div className="w-full bg-slate-200/80 rounded-full h-2 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${isPositive ? 'bg-rose-500' : 'bg-emerald-500'}`}
-                          style={{ width: `${Math.min(100, (weightVal / 40) * 100)}%` }}
-                        />
-                      </div>
-
-                      <p className="text-xs text-slate-600 leading-relaxed font-sans">
-                        {desc}
-                      </p>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="p-5 bg-slate-50 rounded-2xl text-center text-xs text-slate-600 border border-slate-200">
-                  ✅ <strong>Clean Scan:</strong> No anomalous threat signals detected in this message.
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Security Recommendations & Action Playbook */}
-          {scan.security_recommendations && scan.security_recommendations.length > 0 && (
-            <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-card space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 font-heading flex items-center space-x-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Immediate Incident Remediation Playbook</span>
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-                {scan.security_recommendations.map((rec, i) => (
-                  <div key={i} className="flex items-start space-x-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200 text-xs">
-                    <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold font-mono text-[10px] shrink-0">
-                      {i + 1}
-                    </span>
-                    <span className="text-slate-700 font-medium">{rec}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-        </div>
-      )}
-
-      {/* ─── 3. In-Context Ollama AI Q&A Panel ─── */}
-      <div className="bg-white rounded-3xl border border-blue-200 shadow-card p-6 sm:p-8 space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
-              <Bot className="w-5 h-5" />
+              <ChannelBadge channel={scan.channel} />
+              <Tag>{scan.detected_language}</Tag>
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 font-heading flex items-center space-x-2">
-                <span>Ask Ollama AI About This Scan</span>
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                  Llama 3.1 Context Injected
-                </span>
-              </h3>
-              <p className="text-xs text-slate-500">Ask why this was flagged, what precautions to take, or report advice.</p>
+              <p className="eyebrow">Detected threat category</p>
+              <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">{scan.detected_category}</h1>
+              <p className="mt-1.5 font-mono text-xs text-slate-500">{scan.id} · {formatDateTime(scan.created_at)}</p>
             </div>
+            <div className="max-w-md md:max-w-sm"><SeverityScale tier={scan.risk_tier} /></div>
           </div>
         </div>
+        <div className="relative flex flex-col gap-3 border-t border-line bg-ink-950/30 px-5 py-4 sm:px-8 xl:flex-row xl:items-center xl:justify-between">
+          <SegmentedTabs value={tab} onChange={setTab} options={tabs} ariaLabel="Result sections" />
+          <ExportButton scanId={scan.id} onError={setActionError} />
+        </div>
+      </motion.section>
 
-        {/* Q&A Chat History */}
-        {aiQaHistory.length > 0 && (
-          <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-            {aiQaHistory.map((item, idx) => (
-              <div key={idx} className="space-y-2">
-                <div className="p-3 bg-blue-50 rounded-xl rounded-tr-none text-xs text-blue-900 font-medium ml-auto max-w-[85%] border border-blue-200">
-                  <span className="font-bold">Q:</span> {item.question}
-                </div>
-                <div className="p-4 bg-slate-50 rounded-xl rounded-tl-none text-xs text-slate-800 leading-relaxed max-w-[90%] border border-slate-200 whitespace-pre-wrap font-sans">
-                  {item.answer}
-                </div>
+      <AlertSlot tone="error" message={actionError} onDismiss={() => setActionError(null)} />
+
+      <AnimatePresence mode="wait">
+        <motion.div key={tab} {...panelSwap}>
+          {tab === 'links' && (
+            <Section title="Link forensics" icon={Globe} aside={<span className="font-mono text-[11px] text-slate-500">Entropy · RDAP · TLD · brand</span>}>
+              <LinkThreatView links={links} />
+            </Section>
+          )}
+
+          {tab === 'headers' && scan.header_analysis && (
+            <Section title="Email header analysis" icon={Mail} aside={<span className="font-mono text-[11px] text-slate-500">SPF · DMARC · Return-Path</span>}>
+              <HeaderAnalysisView analysis={scan.header_analysis} />
+            </Section>
+          )}
+
+          {tab === 'overview' && (
+            <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-6 lg:grid-cols-3">
+              <div className="space-y-6 lg:col-span-2">
+                {scan.decoded_qr_url && (
+                  <motion.div variants={fadeUp} className="panel flex items-start gap-3 border-violet-400/25 p-4">
+                    <QrCode className="mt-0.5 size-5 shrink-0 text-violet-300" />
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-slate-200">Decoded QR destination</p>
+                      <p className="mt-0.5 break-all font-mono text-[13px] text-violet-200">{scan.decoded_qr_url}</p>
+                    </div>
+                  </motion.div>
+                )}
+
+                <Section
+                  title="Risk factors (SHAP explainability)"
+                  icon={Cpu}
+                  aside={
+                    <span className="flex items-center gap-3 text-[11px] text-slate-500">
+                      <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-rose-400" />Raises risk</span>
+                      <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-emerald-400" />Lowers risk</span>
+                    </span>
+                  }
+                >
+                  {factors.length ? (
+                    <motion.ul variants={stagger} className="space-y-3">
+                      {factors.map((f, i) => (
+                        <motion.li key={i} variants={fadeUp} className="group rounded-xl border border-line bg-white/[0.02] p-4 transition-colors hover:border-line-strong hover:bg-white/[0.035]">
+                          <div className="flex items-start justify-between gap-3">
+                            <p className="flex items-start gap-2 text-[14px] font-medium text-slate-100">
+                              {f.increasesRisk ? <TrendingUp className="mt-0.5 size-4 shrink-0 text-rose-300" /> : <TrendingDown className="mt-0.5 size-4 shrink-0 text-emerald-300" />}
+                              {f.title}
+                            </p>
+                            <span className={cn('shrink-0 font-mono text-xs font-semibold', f.increasesRisk ? 'text-rose-300' : 'text-emerald-300')}>
+                              {f.increasesRisk ? '+' : '−'}{f.weight.toFixed(1)}
+                            </span>
+                          </div>
+                          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/5">
+                            <motion.div
+                              className={cn('h-full rounded-full', f.increasesRisk ? 'bg-gradient-to-r from-rose-500 to-orange-400' : 'bg-gradient-to-r from-emerald-500 to-teal-300')}
+                              initial={{ width: 0 }}
+                              animate={{ width: `${(f.weight / maxWeight) * 100}%` }}
+                              transition={{ duration: 0.9, delay: 0.3 + i * 0.08, ease: [0.16, 1, 0.3, 1] }}
+                            />
+                          </div>
+                          {f.description && <p className="mt-2.5 text-[13px] leading-relaxed text-slate-400">{f.description}</p>}
+                        </motion.li>
+                      ))}
+                    </motion.ul>
+                  ) : (
+                    <EmptyState icon={ShieldCheck} title="No anomalous signals" description="The model found nothing that raised the risk of this message." className="py-8" />
+                  )}
+                </Section>
+
+                {keywords.length > 0 && (
+                  <Section title="Suspicious keywords" icon={Tags} aside={<span className="font-mono text-[11px] text-slate-500">{keywords.length} found</span>}>
+                    <ul className="flex flex-wrap gap-2">
+                      {keywords.map((k, i) => {
+                        const kt = tierStyle(keywordTone[k.risk_level] ?? 'Low');
+                        return (
+                          <motion.li
+                            key={`${k.keyword}-${i}`}
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ delay: 0.2 + i * 0.04 }}
+                            title={k.description}
+                            className={cn('group relative rounded-lg border px-2.5 py-1.5', kt.border, kt.bg)}
+                          >
+                            <span className={cn('font-mono text-[13px]', kt.text)}>"{k.keyword}"</span>
+                            <span className="ml-2 text-[11px] text-slate-400">{k.category}</span>
+                          </motion.li>
+                        );
+                      })}
+                    </ul>
+                  </Section>
+                )}
               </div>
-            ))}
-          </div>
-        )}
 
-        {/* Quick Sample Questions */}
-        <div className="flex flex-wrap gap-2 pt-1">
-          {quickQuestions.map((q, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => handleAskScanAi(q)}
-              disabled={aiLoading}
-              className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-700 transition-colors disabled:opacity-50"
-            >
-              "{q}"
-            </button>
-          ))}
-        </div>
+              <div className="space-y-6">
+                <Section title="Recommended actions" icon={ClipboardList}>
+                  {recommendations.length ? (
+                    <ol className="space-y-2.5">
+                      {recommendations.map((rec, i) => (
+                        <motion.li key={i} variants={fadeUp} className="flex gap-3 text-[13px] leading-relaxed text-slate-300">
+                          <span className="flex size-6 shrink-0 items-center justify-center rounded-lg border border-sky-400/30 bg-sky-400/10 font-mono text-[11px] text-sky-200">{i + 1}</span>
+                          {rec}
+                        </motion.li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-[13px] text-slate-500">No specific actions were returned for this scan.</p>
+                  )}
+                </Section>
 
-        {/* Input Form */}
-        <div className="flex items-center space-x-2 pt-2">
-          <input
-            type="text"
-            value={aiQuestion}
-            onChange={(e) => setAiQuestion(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleAskScanAi(); }}
-            placeholder="Type your question about this specific scan..."
-            className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => handleAskScanAi()}
-            disabled={!aiQuestion.trim() || aiLoading}
-            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm disabled:opacity-50"
-          >
-            {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-            <span>Ask</span>
-          </button>
-        </div>
-      </div>
+                <Section title="Scan information" icon={Info}>
+                  <dl className="space-y-2.5 text-[13px]">
+                    {[
+                      ['Verdict', <RiskBadge key="b" tier={scan.risk_tier} score={scan.risk_score} />],
+                      ['Channel', <ChannelBadge key="c" channel={scan.channel} />],
+                      ['Language', scan.detected_language],
+                      ['Links analyzed', links.length],
+                      ['Header analysis', scan.header_analysis ? 'Available' : 'Not applicable'],
+                      ['Scanned', formatDateTime(scan.created_at)],
+                    ].map(([k, v]) => (
+                      <div key={String(k)} className="flex items-center justify-between gap-3">
+                        <dt className="text-slate-500">{k}</dt>
+                        <dd className="text-right text-slate-200">{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <details className="group mt-4 rounded-xl border border-line bg-ink-950/40">
+                    <summary className="cursor-pointer select-none px-3 py-2 text-xs text-slate-400 transition hover:text-white">Submitted content</summary>
+                    <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words border-t border-line px-3 py-2 font-mono text-xs text-slate-300">{scan.raw_input}</pre>
+                  </details>
+                </Section>
+              </div>
+            </motion.div>
+          )}
+        </motion.div>
+      </AnimatePresence>
 
-    </div>
+      <ScanAssistantPanel scan={scan} />
+    </motion.div>
   );
 };

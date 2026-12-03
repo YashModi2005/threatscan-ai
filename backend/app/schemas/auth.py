@@ -1,11 +1,25 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional
+
+
+def _check_new_password(value: Optional[str]) -> Optional[str]:
+    """Rules for a password being set. bcrypt only accepts up to 72 bytes (and raises beyond that)."""
+    if value is None:
+        return value
+    if len(value) < 8:
+        raise ValueError("Password must be at least 8 characters.")
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("Password is too long (maximum 72 bytes).")
+    return value
+
 
 # ── Register ──────────────────────────────────────
 class RegisterRequest(BaseModel):
-    display_name: str = Field(..., min_length=2, example="Yashu Patel")
-    email: str = Field(..., example="yashu@example.com")
-    password: str = Field(..., min_length=6, example="secure123")
+    display_name: str = Field(..., min_length=2, max_length=100, example="Yashu Patel")
+    email: str = Field(..., max_length=254, example="yashu@example.com")
+    password: str = Field(..., example="secure123")
+
+    _password = field_validator("password")(_check_new_password)
 
 # ── Email Login ───────────────────────────────────
 class EmailLoginRequest(BaseModel):
@@ -23,8 +37,10 @@ class VerifyOTPRequest(BaseModel):
 # ── Email OTP ─────────────────────────────────────
 class SendEmailOTPRequest(BaseModel):
     email: str = Field(..., example="user@example.com")
-    display_name: Optional[str] = Field(None, example="Yash Patel")
+    display_name: Optional[str] = Field(None, max_length=100, example="Yash Patel")
     password: Optional[str] = Field(None, example="secure123")
+
+    _password = field_validator("password")(_check_new_password)
 
 class VerifyEmailOTPRequest(BaseModel):
     email: str = Field(..., example="user@example.com")

@@ -1,6 +1,9 @@
 import type {
   ScanResponse,
   ScanSummaryItem,
+  ScanPage,
+  ScanStats,
+  AuthProviders,
   TrendPoint,
   BenchmarkMetrics,
   User,
@@ -13,138 +16,111 @@ import type {
 
 const API_BASE_URL = '/api/v1';
 
-export const getAuthToken = (): string | null => {
-  return localStorage.getItem('threatscan_token') || sessionStorage.getItem('threatscan_token');
-};
+/** Fired when an authenticated request comes back 401 (expired or revoked session). */
+export const UNAUTHORIZED_EVENT = 'threatscan:unauthorized';
 
-export const setAuthToken = (token: string) => {
-  localStorage.setItem('threatscan_token', token);
-  sessionStorage.setItem('threatscan_token', token);
-};
+/**
+ * The session lives in an HttpOnly cookie set by the backend, so page scripts never see the token.
+ * This header marks requests as coming from the web app: the backend requires it on cookie-authenticated
+ * state changes (CSRF protection) and, seeing it, leaves the raw token out of sign-in responses.
+ */
+const WEB_HEADERS = { 'X-Requested-With': 'ThreatScan' };
 
-export const removeAuthToken = () => {
+// Tokens used to be kept in localStorage/sessionStorage, readable by any script on the page. Clear leftovers.
+try {
   localStorage.removeItem('threatscan_token');
   sessionStorage.removeItem('threatscan_token');
+} catch { /* storage unavailable (privacy mode) */ }
+
+/** Error carrying the HTTP status, so callers can branch on it instead of matching message text. */
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+/**
+ * Throws an ApiError with the backend's message. Handles FastAPI's string `detail`, its validation
+ * list (`[{msg}]`), and non-JSON bodies such as proxy errors. `notify` is false for sign-in calls,
+ * where a 401 means wrong credentials rather than an expired session.
+ */
+const fail = async (res: Response, fallback: string, notify = true): Promise<never> => {
+  let message = fallback;
+  try {
+    const body = await res.json();
+    const detail = body?.detail;
+    if (typeof detail === 'string') message = detail;
+    else if (Array.isArray(detail)) message = detail.map((d: { msg?: string }) => d?.msg).filter(Boolean).join('; ') || fallback;
+    else if (typeof body?.message === 'string') message = body.message;
+  } catch {
+    message = `${fallback} (server returned ${res.status})`;
+  }
+  if (res.status === 401 && notify) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  throw new ApiError(message, res.status);
 };
 
-const getHeaders = () => {
-  const token = getAuthToken();
-  const headers: Record<string, string> = {};
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  return headers;
+const send = (path: string, init: RequestInit = {}) =>
+  fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    credentials: 'same-origin',
+    headers: { ...WEB_HEADERS, ...(init.headers as Record<string, string> | undefined) },
+  });
+
+const call = async <T>(path: string, fallback: string, init: RequestInit = {}, notify = true): Promise<T> => {
+  const res = await send(path, init);
+  if (!res.ok) await fail(res, fallback, notify);
+  return res.json() as Promise<T>;
 };
+
+const postJson = <T>(path: string, body: unknown, fallback: string, notify = true) =>
+  call<T>(path, fallback, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, notify);
+
+const query = (params: Record<string, string | number | undefined>) => {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.append(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : '';
+};
+
+export interface SessionUser {
+  user_id: string;
+  display_name: string;
+  phone_or_email: string;
+  user_role?: string;
+}
 
 export const api = {
-  // ── Email Register ────────────────────────────
-  registerEmail: async (display_name: string, email: string, password: string) => {
-    const res = await fetch(`${API_BASE_URL}/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ display_name, email, password }),
-    });
-    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Registration failed'); }
-    const data = await res.json();
-    setAuthToken(data.access_token);
-    return data;
-  },
+  // ── Sign-in (each sets the HttpOnly session cookie) ─────────
+  getAuthProviders: () => call<AuthProviders>('/auth/providers', 'Failed to load sign-in options', {}, false),
 
-  // ── Email OTP Registration ────────────────────
-  sendEmailOTP: async (email: string, display_name?: string, password?: string) => {
-    const res = await fetch(`${API_BASE_URL}/auth/send-otp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, display_name, password }),
-    });
-    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Failed to send verification email'); }
-    return res.json();
-  },
+  sendEmailOTP: (email: string, display_name?: string, password?: string) =>
+    postJson<{ message: string; email: string }>('/auth/send-otp', { email, display_name, password }, 'Failed to send verification email', false),
 
-  verifyEmailOTP: async (email: string, otp: string) => {
-    const res = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, otp }),
-    });
-    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'OTP verification failed'); }
-    const data = await res.json();
-    setAuthToken(data.access_token);
-    return data;
-  },
+  verifyEmailOTP: (email: string, otp: string) =>
+    postJson<SessionUser>('/auth/verify-otp', { email, otp }, 'OTP verification failed', false),
 
-  // ── Email Login ───────────────────────────────
-  loginEmail: async (email: string, password: string) => {
-    const res = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Login failed'); }
-    const data = await res.json();
-    setAuthToken(data.access_token);
-    return data;
-  },
+  loginEmail: (email: string, password: string) =>
+    postJson<SessionUser>('/auth/login', { email, password }, 'Login failed', false),
 
-  // ── Phone OTP ─────────────────────────────────
-  sendOTP: async (phone_number: string) => {
-    const res = await fetch(`${API_BASE_URL}/auth/otp/send`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone_number }),
-    });
-    if (!res.ok) throw new Error('Failed to send OTP');
-    return res.json();
-  },
+  /** Development-only shared demo account; the backend refuses it unless ALLOW_DEMO_GOOGLE_AUTH=true. */
+  googleDemo: () => postJson<SessionUser>('/auth/google', { id_token: 'mock-google-token' }, 'Demo sign-in failed', false),
 
-  verifyOTP: async (phone_number: string, otp: string) => {
-    const res = await fetch(`${API_BASE_URL}/auth/otp/verify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone_number, otp }),
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || 'OTP verification failed');
-    }
-    const data = await res.json();
-    setAuthToken(data.access_token);
-    return data;
-  },
+  /** Exchange a Firebase ID token (Google popup or phone SMS) for a session. The server verifies it. */
+  firebaseAuth: (id_token: string, provider: string, display_name?: string) =>
+    postJson<SessionUser>('/auth/firebase', { id_token, provider, display_name }, 'Sign-in failed', false),
 
-  googleAuth: async (id_token: string = 'mock-google-token') => {
-    const res = await fetch(`${API_BASE_URL}/auth/google`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id_token }),
-    });
-    if (!res.ok) throw new Error('Google Authentication failed');
-    const data = await res.json();
-    setAuthToken(data.access_token);
-    return data;
-  },
-
-  firebaseAuth: async (id_token: string, provider: string, phone_or_email: string, display_name?: string) => {
-    const res = await fetch(`${API_BASE_URL}/auth/firebase`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id_token, provider, phone_or_email, display_name }),
-    });
-    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Firebase auth failed'); }
-    const data = await res.json();
-    setAuthToken(data.access_token);
-    return data;
-  },
+  logout: () => send('/auth/logout', { method: 'POST' }),
 
   getMe: async (): Promise<User> => {
-    const res = await fetch(`${API_BASE_URL}/auth/me`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error('Failed to fetch user session');
+    const res = await send('/auth/me');
+    if (!res.ok) throw new ApiError('Failed to fetch user session', res.status);
     return res.json();
   },
 
-  // Scan Submission
+  // ── Scans ────────────────────────────────────────
   submitScan: async (
     channel: string,
     content?: string,
@@ -166,174 +142,48 @@ export const api = {
     if (meta?.has_apk_attachment) formData.append('has_apk_attachment', 'true');
     if (meta?.email_subject) formData.append('email_subject', meta.email_subject);
     if (meta?.email_sender) formData.append('email_sender', meta.email_sender);
-
-    const res = await fetch(`${API_BASE_URL}/scans`, {
-      method: 'POST',
-      headers: getHeaders(),
-      body: formData,
-    });
-
-    if (!res.ok) {
-      let errorMsg = 'Scan processing failed';
-      try {
-        const err = await res.json();
-        errorMsg = typeof err.detail === 'string' ? err.detail : (err.message || errorMsg);
-      } catch {
-        try {
-          const textErr = await res.text();
-          errorMsg = textErr.substring(0, 150) || res.statusText || errorMsg;
-        } catch {
-          errorMsg = `Server error (${res.status})`;
-        }
-      }
-      throw new Error(errorMsg);
-    }
-    return res.json();
+    return call<ScanResponse>('/scans', 'Scan processing failed', { method: 'POST', body: formData });
   },
 
-  // Scan History
-  getScanHistory: async (): Promise<ScanSummaryItem[]> => {
-    const res = await fetch(`${API_BASE_URL}/scans`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error('Failed to fetch scan history');
-    return res.json();
-  },
+  /** The most recent scans, for the dashboard's recent list and the scanner's history rail. */
+  getRecentScans: (limit = 8) => call<ScanSummaryItem[]>(`/scans${query({ limit })}`, 'Failed to fetch recent scans'),
 
-  getScanDetails: async (scanId: string): Promise<ScanResponse> => {
-    const res = await fetch(`${API_BASE_URL}/scans/${scanId}`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error('Failed to fetch scan details');
-    return res.json();
-  },
+  /** One page of history, filtered and counted on the server. */
+  getScanPage: (params: { page: number; page_size: number; channel?: string; risk_tier?: string; search?: string }) =>
+    call<ScanPage>(`/scans/page${query(params)}`, 'Failed to fetch scan history'),
 
-  // Trends Analytics
-  getTrends: async (): Promise<TrendPoint[]> => {
-    const res = await fetch(`${API_BASE_URL}/trends`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error('Failed to fetch trends');
-    return res.json();
-  },
+  /** Dashboard aggregates over all of the user's scans, bucketed by the browser's local day. */
+  getScanStats: (days = 14) =>
+    call<ScanStats>(`/scans/stats${query({ days, tz_offset_minutes: new Date().getTimezoneOffset() })}`, 'Failed to fetch scan statistics'),
 
-  // Benchmark Metrics (Phase 7 proof point)
-  getBenchmarkMetrics: async (): Promise<BenchmarkMetrics> => {
-    const res = await fetch(`${API_BASE_URL}/metrics/benchmark`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error('Failed to fetch benchmark metrics');
-    return res.json();
-  },
+  getScanDetails: (scanId: string) => call<ScanResponse>(`/scans/${encodeURIComponent(scanId)}`, 'Failed to fetch scan details'),
 
-  deleteScan: async (scanId: string) => {
-    const res = await fetch(`${API_BASE_URL}/scans/${scanId}`, {
-      method: 'DELETE',
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error('Failed to delete scan');
-    return res.json();
-  },
+  deleteScan: (scanId: string) => call<{ message: string }>(`/scans/${encodeURIComponent(scanId)}`, 'Failed to delete scan', { method: 'DELETE' }),
 
-  // Ollama AI Assistant
-  askAssistant: async (message: string, history: Array<{ role: string; content: string }> = []) => {
-    const res = await fetch(`${API_BASE_URL}/assistant/chat`, {
-      method: 'POST',
-      headers: { ...getHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, history }),
-    });
-    if (!res.ok) throw new Error('Failed to get response from AI Assistant');
-    return res.json();
-  },
+  getTrends: () => call<TrendPoint[]>(`/trends${query({ tz_offset_minutes: new Date().getTimezoneOffset() })}`, 'Failed to fetch trends'),
 
-  // Export Scan Report (PDF or JSON) with Auth Token
+  getBenchmarkMetrics: () => call<BenchmarkMetrics>('/metrics/benchmark', 'Failed to fetch benchmark metrics'),
+
+  askAssistant: (message: string, history: Array<{ role: string; content: string }> = []) =>
+    postJson<{ response: string; source: string; status?: string }>('/assistant/chat', { message, history }, 'Failed to get response from AI Assistant'),
+
   exportScan: async (scanId: string, format: 'pdf' | 'json'): Promise<Blob> => {
-    const res = await fetch(`${API_BASE_URL}/scans/${scanId}/export?format=${format}`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Export download failed' }));
-      throw new Error(err.detail || 'Export download failed');
-    }
+    const res = await send(`/scans/${encodeURIComponent(scanId)}/export${query({ format })}`);
+    if (!res.ok) await fail(res, 'Export download failed');
     return res.blob();
   },
 
   // ── Admin Dashboard API ───────────────────────
-  getAdminOverview: async (): Promise<AdminOverviewStats> => {
-    const res = await fetch(`${API_BASE_URL}/admin/overview`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Failed to load admin overview' }));
-      throw new Error(err.detail || 'Failed to load admin overview');
-    }
-    return res.json();
-  },
+  getAdminOverview: () => call<AdminOverviewStats>('/admin/overview', 'Failed to load admin overview'),
 
-  getAdminUsers: async (params?: { page?: number; page_size?: number; search?: string; role?: string }): Promise<AdminUsersResponse> => {
-    const query = new URLSearchParams();
-    if (params?.page) query.append('page', params.page.toString());
-    if (params?.page_size) query.append('page_size', params.page_size.toString());
-    if (params?.search) query.append('search', params.search);
-    if (params?.role) query.append('role', params.role);
+  getAdminUsers: (params: { page?: number; page_size?: number; search?: string; role?: string } = {}) =>
+    call<AdminUsersResponse>(`/admin/users${query(params)}`, 'Failed to load users'),
 
-    const res = await fetch(`${API_BASE_URL}/admin/users?${query.toString()}`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Failed to load users' }));
-      throw new Error(err.detail || 'Failed to load users');
-    }
-    return res.json();
-  },
+  getAdminUserDetails: (userId: string) => call<AdminUserItem>(`/admin/users/${encodeURIComponent(userId)}`, 'Failed to load user details'),
 
-  getAdminUserDetails: async (userId: string): Promise<AdminUserItem> => {
-    const res = await fetch(`${API_BASE_URL}/admin/users/${userId}`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Failed to load user details' }));
-      throw new Error(err.detail || 'Failed to load user details');
-    }
-    return res.json();
-  },
+  getAdminUserScans: (userId: string, params: { page?: number; page_size?: number; channel?: string; risk_tier?: string; search?: string } = {}) =>
+    call<AdminUserScansResponse>(`/admin/users/${encodeURIComponent(userId)}/scans${query(params)}`, 'Failed to load user scans'),
 
-  getAdminUserScans: async (
-    userId: string,
-    params?: { page?: number; page_size?: number; channel?: string; risk_tier?: string; search?: string }
-  ): Promise<AdminUserScansResponse> => {
-    const query = new URLSearchParams();
-    if (params?.page) query.append('page', params.page.toString());
-    if (params?.page_size) query.append('page_size', params.page_size.toString());
-    if (params?.channel) query.append('channel', params.channel);
-    if (params?.risk_tier) query.append('risk_tier', params.risk_tier);
-    if (params?.search) query.append('search', params.search);
-
-    const res = await fetch(`${API_BASE_URL}/admin/users/${userId}/scans?${query.toString()}`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Failed to load user scans' }));
-      throw new Error(err.detail || 'Failed to load user scans');
-    }
-    return res.json();
-  },
-
-  getAdminAllScans: async (params?: { page?: number; page_size?: number; channel?: string; risk_tier?: string; search?: string }): Promise<AdminScansResponse> => {
-    const query = new URLSearchParams();
-    if (params?.page) query.append('page', params.page.toString());
-    if (params?.page_size) query.append('page_size', params.page_size.toString());
-    if (params?.channel) query.append('channel', params.channel);
-    if (params?.risk_tier) query.append('risk_tier', params.risk_tier);
-    if (params?.search) query.append('search', params.search);
-
-    const res = await fetch(`${API_BASE_URL}/admin/scans?${query.toString()}`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Failed to load scans' }));
-      throw new Error(err.detail || 'Failed to load scans');
-    }
-    return res.json();
-  },
+  getAdminAllScans: (params: { page?: number; page_size?: number; channel?: string; risk_tier?: string; search?: string } = {}) =>
+    call<AdminScansResponse>(`/admin/scans${query(params)}`, 'Failed to load scans'),
 };

@@ -35,8 +35,12 @@ class EmailParserService:
         spf_header = headers.get('received-spf', headers.get('authentication-results', ''))
         
         # Regex to extract email addresses
-        email_regex = r'[\w\.-]+@[\w\.-]+\.\w+'
-        from_emails = re.findall(email_regex, from_header)
+        # The lookbehind starts matches only at a token boundary: without it a long header with no '@'
+        # is rescanned from every position (quadratic, ~95 s for a 100 KB From: line)
+        email_regex = r'(?<![\w.-])[\w.-]+@[\w.-]+\.\w+'
+        # The real sender is the <address>; a display name like "service@paypal.com" is attacker-chosen text
+        angle = re.search(r'<([^<>]+)>', from_header)
+        from_emails = (re.findall(email_regex, angle.group(1)) if angle else []) or re.findall(email_regex, from_header)
         reply_emails = re.findall(email_regex, reply_to)
         return_emails = re.findall(email_regex, return_path)
 

@@ -159,7 +159,41 @@
       letter-spacing: 0.05em;
     }
 
-    input[type="text"] {
+    .account-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .account-email {
+      font-weight: 600;
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .account-card button { flex: 0 0 auto; }
+
+    .hint {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .toast.error {
+      background: #fee2e2;
+      border-color: #fecaca;
+      color: #991b1b;
+    }
+
+    [hidden] { display: none !important; }
+
+    input[type="text"], input[type="email"], input[type="password"] {
       width: 100%;
       padding: 8px 10px;
       border: 1px solid var(--border);
@@ -171,7 +205,7 @@
       transition: all 0.15s;
     }
 
-    input[type="text"]:focus {
+    input:focus {
       background: #ffffff;
       border-color: var(--primary);
       box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
@@ -287,29 +321,43 @@
     <!-- Backend API URL -->
     <div class="form-group">
       <label for="backendUrl">Backend API Server</label>
-      <input type="text" id="backendUrl" value="http://localhost:8500" placeholder="http://localhost:8500">
+      <div class="btn-row" style="margin-top:0">
+        <input type="text" id="backendUrl" value="http://127.0.0.1:8500" placeholder="http://127.0.0.1:8500">
+        <button type="button" id="saveBtn" class="btn-secondary" style="flex:0 0 auto">Save</button>
+      </div>
     </div>
 
-    <!-- Auth Access Token -->
-    <div class="form-group">
-      <label for="authToken">JWT Access Token (Optional)</label>
-      <input type="text" id="authToken" placeholder="Bearer eyJhbGciOiJIUzI1Ni...">
+    <!-- Signed in -->
+    <div id="accountCard" class="account-card" hidden>
+      <div style="min-width:0">
+        <label>Signed in as</label>
+        <div id="accountEmail" class="account-email"></div>
+      </div>
+      <button type="button" id="signOutBtn" class="btn-secondary">Sign out</button>
     </div>
 
-    <div id="toast" class="toast">Settings Saved Successfully!</div>
+    <!-- Sign in with your own ThreatScan account -->
+    <form id="signInForm" class="content" style="padding:0" hidden>
+      <div class="form-group">
+        <label for="email">ThreatScan account email</label>
+        <input type="email" id="email" autocomplete="username" required>
+      </div>
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" id="signInBtn" class="btn-primary">Sign in</button>
+      <p class="hint">Scans from Gmail are saved to this account. No account or password yet? Create one, or set a password with an email code, in the ThreatScan web app.</p>
+    </form>
 
-    <!-- Actions -->
-    <div class="btn-row">
-      <button type="button" id="saveBtn" class="btn-primary">Save Settings</button>
-      <button type="button" id="quickAuthBtn" class="btn-secondary" title="Auto-connect as default dev user">⚡ Dev Connect</button>
-    </div>
+    <div id="toast" class="toast" role="status"></div>
 
   </div>
 
   <!-- Footer -->
   <div class="footer">
-    <span style="color:var(--text-muted);">v1.0.0</span>
-    <a href="http://localhost:5173" target="_blank" id="openSocLink">
+    <span style="color:var(--text-muted);">v1.1.0</span>
+    <a href="http://localhost:5200" target="_blank" id="openSocLink">
       <span>Open SOC Console</span>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
     </a>

@@ -1,279 +1,211 @@
-import React, { useState } from 'react';
-import type { ScanSummaryItem, ChannelType, RiskTier } from '../types/scan';
-import { 
-  History, 
-  Search, 
-  Mail, 
-  MessageSquare, 
-  PhoneCall, 
-  QrCode, 
-  Trash2 
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Eye, FilterX, History, Plus, Search, Trash2 } from 'lucide-react';
+import type { ChannelType, RiskTier, ScanPage, ScanSummaryItem } from '../types/scan';
+import { api } from '../services/api';
+import { CHANNELS, errorMessage, formatDateTime, RISK_TIERS, tierStyle } from '../lib/ui';
+import { stagger } from '../lib/motion';
+import { PageHeader } from './ui/PageHeader';
+import { Button } from './ui/Button';
+import { DataTable, type Column } from './ui/DataTable';
+import { ChannelBadge, RiskBadge } from './ui/Badges';
+import { SegmentedTabs } from './ui/SegmentedTabs';
+import { Pagination } from './ui/Pagination';
+import { Alert, EmptyState, LoadingState } from './ui/States';
 
 interface ScanHistoryViewProps {
-  scans: ScanSummaryItem[];
+  /** Bumped after a scan is created or deleted so the current page refetches. */
+  refreshKey: number;
   onSelectScan: (scanId: string) => void;
   onDeleteScan?: (scanId: string) => void;
   onNewScan: () => void;
 }
 
-export const ScanHistoryView: React.FC<ScanHistoryViewProps> = ({
-  scans,
-  onSelectScan,
-  onDeleteScan,
-  onNewScan
-}) => {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [tierFilter, setTierFilter] = useState<'All' | 'Critical' | 'High' | 'Medium' | 'Low'>('All');
+const PAGE_SIZE = 10;
+
+export const ScanHistoryView: React.FC<ScanHistoryViewProps> = ({ refreshKey, onSelectScan, onDeleteScan, onNewScan }) => {
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState(''); // debounced copy of `query` that is sent to the server
+  const [tierFilter, setTierFilter] = useState<'All' | RiskTier>('All');
   const [channelFilter, setChannelFilter] = useState<'All' | ChannelType>('All');
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<ScanPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
 
-  const getChannelIcon = (channel: ChannelType) => {
-    switch (channel) {
-      case 'email': return <Mail className="w-4 h-4 text-blue-600" />;
-      case 'sms': return <MessageSquare className="w-4 h-4 text-cyan-600" />;
-      case 'whatsapp': return <PhoneCall className="w-4 h-4 text-emerald-600" />;
-      case 'qr': return <QrCode className="w-4 h-4 text-amber-600" />;
-    }
-  };
+  useEffect(() => {
+    const t = setTimeout(() => { setSearch(query.trim()); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [query]);
 
-  const getTierBadge = (tier: RiskTier) => {
-    switch (tier) {
-      case 'Critical':
-        return 'bg-rose-50 text-rose-700 border-rose-200';
-      case 'High':
-        return 'bg-orange-50 text-orange-700 border-orange-200';
-      case 'Medium':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
-      case 'Low':
-      default:
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    api.getScanPage({
+      page,
+      page_size: PAGE_SIZE,
+      channel: channelFilter === 'All' ? undefined : channelFilter,
+      risk_tier: tierFilter === 'All' ? undefined : tierFilter,
+      search: search || undefined,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        // A delete can empty the last page: step back to the new last page
+        if (res.items.length === 0 && res.total > 0 && page > res.total_pages) setPage(res.total_pages);
+        else setData(res);
+      })
+      .catch((err) => { if (!cancelled) setError(errorMessage(err, 'Failed to load scan history.')); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [page, search, tierFilter, channelFilter, refreshKey, retry]);
 
-  const filteredScans = scans.filter((s) => {
-    const matchesSearch =
-      s.detected_category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.channel.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.id.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesTier = tierFilter === 'All' || s.risk_tier === tierFilter;
-    const matchesChannel = channelFilter === 'All' || s.channel === channelFilter;
-    return matchesSearch && matchesTier && matchesChannel;
-  });
+  const pageRows = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const current = data?.page ?? page;
+  const totalPages = data?.total_pages ?? 1;
+  const filtersActive = !!query || tierFilter !== 'All' || channelFilter !== 'All';
+  const resetFilters = () => { setQuery(''); setSearch(''); setTierFilter('All'); setChannelFilter('All'); setPage(1); };
+  const tierCounts: Partial<Record<RiskTier, number>> = data?.tier_counts ?? {};
+  const allTiersCount = RISK_TIERS.reduce((a, t) => a + (tierCounts[t] ?? 0), 0);
 
-  const totalPages = Math.ceil(filteredScans.length / itemsPerPage) || 1;
-  const paginatedScans = filteredScans.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const columns: Column<ScanSummaryItem>[] = [
+    { key: 'category', header: 'Threat', hideOnMobile: true, render: (s) => (
+      <div className="min-w-0">
+        <p className="max-w-72 truncate font-medium text-slate-100 transition-colors group-hover:text-sky-200">{s.detected_category}</p>
+        <p className="font-mono text-[11px] text-slate-500">{s.id}</p>
+      </div>
+    ) },
+    { key: 'channel', header: 'Channel', render: (s) => <ChannelBadge channel={s.channel} /> },
+    { key: 'tier', header: 'Verdict', render: (s) => <RiskBadge tier={s.risk_tier} /> },
+    { key: 'score', header: 'Score', render: (s) => (
+      <div className="flex items-center gap-2">
+        <span className="w-7 font-mono text-[13px] font-semibold tabular-nums" style={{ color: tierStyle(s.risk_tier).color }}>{Math.round(s.risk_score)}</span>
+        <span className="hidden h-1 w-16 overflow-hidden rounded-full bg-white/5 lg:block">
+          <span className="block h-full rounded-full" style={{ width: `${s.risk_score}%`, background: tierStyle(s.risk_tier).color }} />
+        </span>
+      </div>
+    ) },
+    { key: 'date', header: 'Scanned', render: (s) => <span className="whitespace-nowrap font-mono text-xs text-slate-400">{formatDateTime(s.created_at)}</span> },
+    { key: 'actions', header: '', align: 'right', render: (s) => (
+      <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        <Button variant="ghost" size="sm" icon={Eye} onClick={() => onSelectScan(s.id)}>Report</Button>
+        {onDeleteScan && (
+          <button onClick={() => onDeleteScan(s.id)} aria-label={`Delete scan ${s.id}`} className="rounded-lg p-2 text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-300">
+            <Trash2 className="size-4" />
+          </button>
+        )}
+      </div>
+    ) },
+  ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 animate-in fade-in duration-300">
-      
-      {/* ─── Header & Search Banner ─── */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center space-x-2 text-blue-600 font-mono text-xs font-bold uppercase mb-1">
-            <History className="w-4 h-4" />
-            <span>Forensic Audit Ledger</span>
+    <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
+      <PageHeader
+        eyebrow="Forensic ledger"
+        icon={History}
+        title="Scan history"
+        description="Every scan you've run, with its verdict and full report. Select a row to reopen the analysis."
+        actions={<Button icon={Plus} onClick={onNewScan}>New scan</Button>}
+      />
+
+      <motion.section variants={stagger} className="panel overflow-hidden">
+        {/* Filters */}
+        <div className="space-y-3 border-b border-line p-4 sm:p-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative w-full lg:max-w-sm">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                maxLength={100}
+                placeholder="Search category, channel or scan ID…"
+                aria-label="Search scans"
+                className="field h-10 pl-10 pr-3"
+              />
+            </div>
+            <SegmentedTabs
+              size="sm"
+              value={channelFilter}
+              onChange={(v) => { setChannelFilter(v); setPage(1); }}
+              ariaLabel="Filter by channel"
+              options={[{ value: 'All' as const, label: 'All channels' }, ...(Object.keys(CHANNELS) as ChannelType[]).map((c) => ({ value: c, label: CHANNELS[c].short, icon: CHANNELS[c].icon }))]}
+            />
           </div>
-          <h2 className="text-2xl font-bold text-slate-900 font-heading">
-            Scan History &amp; Threat Records
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Chronological audit log of all multi-channel scans stored in the local SQLite database.
-          </p>
-        </div>
-
-        <button
-          onClick={onNewScan}
-          className="inline-flex items-center space-x-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-600/20 transition-all self-start md:self-auto active:scale-95"
-        >
-          <span>+ Perform New Scan</span>
-        </button>
-      </div>
-
-      {/* ─── Filter Bar ─── */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-        
-        {/* Search Input */}
-        <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setCurrentPage(1);
-            }}
-            placeholder="Search by category, ID or channel..."
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:outline-none"
-          />
-        </div>
-
-        {/* Filter Chips */}
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-          {/* Tier Filter */}
-          <div className="flex items-center space-x-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
-            {(['All', 'Critical', 'High', 'Medium', 'Low'] as const).map((tier) => (
-              <button
-                key={tier}
-                onClick={() => {
-                  setTierFilter(tier);
-                  setCurrentPage(1);
-                }}
-                className={`px-3 py-1 rounded-lg font-semibold transition-all ${
-                  tierFilter === tier
-                    ? 'bg-white text-blue-600 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {tier}
+          <div className="flex flex-wrap items-center gap-2">
+            {(['All', ...RISK_TIERS] as const).map((t) => {
+              const active = tierFilter === t;
+              const style = t === 'All' ? null : tierStyle(t);
+              return (
+                <button
+                  key={t}
+                  onClick={() => { setTierFilter(t); setPage(1); }}
+                  aria-pressed={active}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-all duration-200 ${
+                    active
+                      ? style ? `${style.border} ${style.bg} ${style.text}` : 'border-sky-400/40 bg-sky-400/10 text-sky-200'
+                      : 'border-line text-slate-400 hover:border-line-strong hover:text-slate-200'
+                  }`}
+                >
+                  {style && <span className={`size-1.5 rounded-full ${style.dot}`} />}
+                  {t === 'All' ? 'All risk levels' : t}
+                  <span className="font-mono text-[10px] opacity-70">{t === 'All' ? allTiersCount : tierCounts[t] ?? 0}</span>
+                </button>
+              );
+            })}
+            {filtersActive && (
+              <button onClick={resetFilters} className="ml-auto inline-flex items-center gap-1 text-xs text-slate-400 transition hover:text-white">
+                <FilterX className="size-3.5" /> Clear filters
               </button>
-            ))}
-          </div>
-
-          {/* Channel Filter */}
-          <div className="flex items-center space-x-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
-            {(['All', 'email', 'sms', 'whatsapp', 'qr'] as const).map((ch) => (
-              <button
-                key={ch}
-                onClick={() => {
-                  setChannelFilter(ch);
-                  setCurrentPage(1);
-                }}
-                className={`px-2.5 py-1 rounded-lg font-semibold uppercase font-mono transition-all text-[11px] ${
-                  channelFilter === ch
-                    ? 'bg-white text-blue-600 shadow-sm font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {ch}
-              </button>
-            ))}
+            )}
           </div>
         </div>
 
-      </div>
-
-      {/* ─── Modern Full-Width Audit Table ─── */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase tracking-wider">
-              <tr>
-                <th className="py-3.5 px-6 font-semibold">Scan ID</th>
-                <th className="py-3.5 px-6 font-semibold">Channel</th>
-                <th className="py-3.5 px-6 font-semibold">Scam Intent Category</th>
-                <th className="py-3.5 px-6 font-semibold">Risk Verdict</th>
-                <th className="py-3.5 px-6 font-semibold">ML Score</th>
-                <th className="py-3.5 px-6 font-semibold">Timestamp</th>
-                <th className="py-3.5 px-6 font-semibold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-sans">
-              {paginatedScans.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400 font-mono text-xs">
-                    No matching threat records found for current filter criteria.
-                  </td>
-                </tr>
-              ) : (
-                paginatedScans.map((scan) => (
-                  <tr
-                    key={scan.id}
-                    onClick={() => onSelectScan(scan.id)}
-                    className="hover:bg-slate-50/80 cursor-pointer transition-colors group"
-                  >
-                    <td className="py-4 px-6 font-mono text-slate-700 font-bold group-hover:text-blue-600 transition-colors">
-                      {scan.id}
-                    </td>
-
-                    <td className="py-4 px-6">
-                      <div className="flex items-center space-x-2">
-                        <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center border border-slate-200">
-                          {getChannelIcon(scan.channel)}
-                        </div>
-                        <span className="font-mono uppercase font-bold text-slate-700 text-[11px]">
-                          {scan.channel}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="py-4 px-6 font-semibold text-slate-900 max-w-[240px] truncate">
-                      {scan.detected_category}
-                    </td>
-
-                    <td className="py-4 px-6">
-                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getTierBadge(scan.risk_tier)}`}>
-                        {scan.risk_tier}
-                      </span>
-                    </td>
-
-                    <td className="py-4 px-6 font-mono font-bold text-slate-900">
-                      <span className={`text-sm ${
-                        scan.risk_score >= 70 ? 'text-rose-600' : scan.risk_score >= 40 ? 'text-amber-600' : 'text-emerald-600'
-                      }`}>
-                        {Math.round(scan.risk_score)}
-                      </span>
-                      <span className="text-slate-400 text-[10px]">/100</span>
-                    </td>
-
-                    <td className="py-4 px-6 text-slate-500 font-mono text-[11px]">
-                      {scan.created_at ? new Date(scan.created_at).toLocaleDateString() : 'Recent'}
-                    </td>
-
-                    <td className="py-4 px-6 text-right">
-                      <div className="flex items-center justify-end space-x-2" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          onClick={() => onSelectScan(scan.id)}
-                          className="px-3 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-bold transition-colors"
-                        >
-                          View Report
-                        </button>
-                        {onDeleteScan && (
-                          <button
-                            onClick={() => {
-                              if (confirm(`Delete scan record ${scan.id}?`)) {
-                                onDeleteScan(scan.id);
-                              }
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                            title="Delete Record"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+        <div className="p-2 sm:p-3" aria-busy={loading}>
+          {error ? (
+            <div className="p-3">
+              <Alert title="Couldn't load your scans" action={<Button size="sm" variant="secondary" onClick={() => setRetry((r) => r + 1)}>Retry</Button>}>{error}</Alert>
+            </div>
+          ) : loading && !data ? (
+            <LoadingState label="Loading scan history…" />
+          ) : (
+            <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+            <DataTable
+              key={`${current}-${tierFilter}-${channelFilter}`}
+              rows={pageRows}
+              columns={columns}
+              rowKey={(s) => s.id}
+              onRowClick={(s) => onSelectScan(s.id)}
+              mobileTitle={(s) => (
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-slate-100">{s.detected_category}</p>
+                  <p className="font-mono text-[11px] text-slate-500">{s.id}</p>
+                </div>
               )}
-            </tbody>
-          </table>
+              empty={
+                filtersActive ? (
+                  <EmptyState icon={FilterX} title="No scans match these filters" action={<Button variant="secondary" size="sm" onClick={resetFilters}>Clear filters</Button>} />
+                ) : (
+                  <EmptyState icon={History} title="No scans yet" description="Results from the threat scanner are saved here automatically." action={<Button size="sm" onClick={onNewScan}>Run your first scan</Button>} />
+                )
+              }
+            />
+            </div>
+          )}
         </div>
 
-        {/* Pagination Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 font-mono">
-          <span>Showing {paginatedScans.length} of {filteredScans.length} total records</span>
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="px-3 py-1 bg-white border border-slate-200 rounded-lg disabled:opacity-50 hover:bg-slate-100"
-            >
-              Previous
-            </button>
-            <span className="font-bold text-slate-700">Page {currentPage} of {totalPages}</span>
-            <button
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="px-3 py-1 bg-white border border-slate-200 rounded-lg disabled:opacity-50 hover:bg-slate-100"
-            >
-              Next
-            </button>
+        {!error && total > 0 && (
+          <div className="border-t border-line p-4">
+            <Pagination
+              page={current}
+              totalPages={totalPages}
+              onChange={setPage}
+              summary={<>Showing <span className="text-slate-200">{(current - 1) * PAGE_SIZE + 1}–{Math.min(current * PAGE_SIZE, total)}</span> of {total.toLocaleString()}</>}
+            />
           </div>
-        </div>
-      </div>
-
-    </div>
+        )}
+      </motion.section>
+    </motion.div>
   );
 };

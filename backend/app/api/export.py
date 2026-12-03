@@ -18,7 +18,8 @@ async def export_scan_report(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    stmt = select(Scan).where(Scan.id == scan_id)
+    # Owner only: other users' scans are indistinguishable from missing ones
+    stmt = select(Scan).where(Scan.id == scan_id, Scan.user_id == current_user.id)
     result = await db.execute(stmt)
     scan = result.scalar_one_or_none()
 

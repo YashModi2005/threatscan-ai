@@ -12,6 +12,10 @@ frontend/.env.local
 # New installations automatically initialize a fresh, clean database on first run.
 *.db
 *.db.bak
+# SQLite WAL-mode companions: they hold live data too
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
 backend/threatscan.db

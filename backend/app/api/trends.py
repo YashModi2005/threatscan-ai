@@ -1,7 +1,7 @@
 import datetime
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
+from sqlalchemy import select
 
 from app.core.database import get_db
 from app.models.user import Scan, User
@@ -12,57 +12,31 @@ router = APIRouter(prefix="/trends", tags=["Trends"])
 
 @router.get("", response_model=list[TrendPoint])
 async def get_trends(
+    days: int = Query(30, ge=1, le=90),
+    tz_offset_minutes: int = Query(0, ge=-840, le=840, description="JavaScript Date.getTimezoneOffset() of the caller"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    stmt = select(Scan).order_by(desc(Scan.created_at)).limit(100)
-    result = await db.execute(stmt)
-    scans = result.scalars().all()
+    """Daily risk counts for the caller's own scans, one point per day, oldest first.
 
-    # Aggregate scans by date or create synthetic trend series if fresh database
-    trends_map = {}
-    
-    # Pre-populate last 7 days for rich trend charts
-    today = datetime.date.today()
-    for i in range(6, -1, -1):
-        day_str = (today - datetime.timedelta(days=i)).strftime("%b %d")
-        trends_map[day_str] = {"low": 0, "medium": 0, "high": 0, "total": 0}
+    Previously this mixed every user's scans (capped at the latest 100, so counts were wrong past that)
+    and returned an invented sample series when fewer than 5 scans existed.
+    """
+    shift = datetime.timedelta(minutes=tz_offset_minutes)
+    today = (datetime.datetime.utcnow() - shift).date()
+    first_day = today - datetime.timedelta(days=days - 1)
+    since_utc = datetime.datetime.combine(first_day, datetime.time()) + shift
 
-    for s in scans:
-        day_str = s.created_at.strftime("%b %d")
-        if day_str not in trends_map:
-            trends_map[day_str] = {"low": 0, "medium": 0, "high": 0, "total": 0}
-        
-        tier = s.risk_tier.lower()
-        if tier in ["high", "critical"]:
-            trends_map[day_str]["high"] += 1
-        elif tier == "medium":
-            trends_map[day_str]["medium"] += 1
-        else:
-            trends_map[day_str]["low"] += 1
-        trends_map[day_str]["total"] += 1
+    points = {first_day + datetime.timedelta(days=i): {"low": 0, "medium": 0, "high": 0, "total": 0} for i in range(days)}
+    rows = (await db.execute(
+        select(Scan.created_at, Scan.risk_tier).where(Scan.user_id == current_user.id, Scan.created_at >= since_utc)
+    )).all()
+    for created_at, tier in rows:
+        counts = points.get((created_at - shift).date())
+        if counts is None:
+            continue
+        t = (tier or "").lower()
+        counts["high" if t in ("high", "critical") else "medium" if t == "medium" else "low"] += 1
+        counts["total"] += 1
 
-    # Add realistic baseline demo distribution if scans count is small
-    total_scans_count = len(scans)
-    if total_scans_count < 5:
-        demo_data = [
-            {"date": "Mon", "low": 12, "medium": 4, "high": 2, "total": 18},
-            {"date": "Tue", "low": 15, "medium": 7, "high": 5, "total": 27},
-            {"date": "Wed", "low": 9, "medium": 11, "high": 8, "total": 28},
-            {"date": "Thu", "low": 18, "medium": 6, "high": 3, "total": 27},
-            {"date": "Fri", "low": 14, "medium": 9, "high": 12, "total": 35},
-            {"date": "Sat", "low": 22, "medium": 5, "high": 4, "total": 31},
-            {"date": "Sun", "low": 19, "medium": 8, "high": 6, "total": 33},
-        ]
-        return [TrendPoint(**d) for d in demo_data]
-
-    output = []
-    for d_str, counts in trends_map.items():
-        output.append(TrendPoint(
-            date=d_str,
-            low=counts["low"],
-            medium=counts["medium"],
-            high=counts["high"],
-            total=counts["total"]
-        ))
-    return output
+    return [TrendPoint(date=day.strftime("%b %d"), **counts) for day, counts in points.items()]

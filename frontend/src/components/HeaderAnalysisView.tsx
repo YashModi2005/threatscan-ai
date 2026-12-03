@@ -1,104 +1,74 @@
 import React from 'react';
+import { motion } from 'framer-motion';
+import { AlertTriangle, CheckCircle2, XCircle, type LucideIcon } from 'lucide-react';
 import type { HeaderAnalysis } from '../types/scan';
-import { Mail, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
+import { cn, tierStyle } from '../lib/ui';
+import { fadeUp, stagger } from '../lib/motion';
 
-interface HeaderAnalysisViewProps {
-  analysis: HeaderAnalysis;
-}
+type State = 'pass' | 'fail' | 'warn';
+const states: Record<State, { icon: LucideIcon; cls: string }> = {
+  pass: { icon: CheckCircle2, cls: 'border-emerald-500/30 bg-emerald-500/[0.07] text-emerald-200' },
+  fail: { icon: XCircle, cls: 'border-rose-500/30 bg-rose-500/[0.07] text-rose-200' },
+  warn: { icon: AlertTriangle, cls: 'border-amber-500/30 bg-amber-500/[0.07] text-amber-200' },
+};
 
-export const HeaderAnalysisView: React.FC<HeaderAnalysisViewProps> = ({ analysis }) => {
-  if (!analysis) return null;
+const AuthCheck: React.FC<{ label: string; state: State; value: string }> = ({ label, state, value }) => {
+  const { icon: Icon, cls } = states[state];
+  return (
+    <motion.div variants={fadeUp} className={cn('rounded-xl border p-4', cls)}>
+      <p className="text-[11px] uppercase tracking-wider opacity-70">{label}</p>
+      <p className="mt-1.5 flex items-center gap-2 font-mono text-sm font-semibold"><Icon className="size-4" />{value}</p>
+    </motion.div>
+  );
+};
 
-  const isSpfPass = analysis.spf_status?.toLowerCase().includes('pass');
-  const isDmarcPass = analysis.dmarc_status?.toLowerCase().includes('pass');
-  const hasMismatches = analysis.mismatches && analysis.mismatches.length > 0;
+export const HeaderAnalysisView: React.FC<{ analysis: HeaderAnalysis }> = ({ analysis }) => {
+  const spfPass = analysis.spf_status?.toLowerCase().includes('pass');
+  const dmarcPass = analysis.dmarc_status?.toLowerCase().includes('pass');
+  const mismatches = analysis.mismatches ?? [];
+
+  const rows: [string, string][] = [
+    ['From', analysis.from_header || 'N/A'],
+    ['Reply-To', analysis.reply_to || 'Aligned with From'],
+    ['Return-Path', analysis.return_path || 'N/A'],
+    ['Received hops', `${analysis.received_hops} relay hop${analysis.received_hops === 1 ? '' : 's'}`],
+  ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div className="flex items-center space-x-2">
-          <Mail className="w-4 h-4 text-blue-600" />
-          <h3 className="text-sm font-bold text-slate-900 font-heading">
-            MIME Email Authentication &amp; Header Cryptography
-          </h3>
-        </div>
-        <span className="text-[11px] font-mono text-slate-400">SPF / DMARC / Return-Path</span>
+    <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <AuthCheck label="SPF" state={spfPass ? 'pass' : 'fail'} value={analysis.spf_status || 'FAIL / SOFTFAIL'} />
+        <AuthCheck label="DMARC" state={dmarcPass ? 'pass' : 'warn'} value={analysis.dmarc_status || 'MISSING / NONE'} />
+        <AuthCheck label="Sender alignment" state={mismatches.length ? 'fail' : 'pass'} value={mismatches.length ? `${mismatches.length} mismatch${mismatches.length > 1 ? 'es' : ''}` : 'Aligned'} />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono text-xs">
-        {/* SPF Status */}
-        <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-1">
-          <span className="text-[10px] text-slate-400 uppercase">SPF Authentication</span>
-          <div className="flex items-center space-x-1.5">
-            {isSpfPass ? (
-              <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span className="font-bold text-emerald-700">{analysis.spf_status || 'PASS'}</span>
-              </>
-            ) : (
-              <>
-                <XCircle className="w-4 h-4 text-rose-600" />
-                <span className="font-bold text-rose-700">{analysis.spf_status || 'FAIL / SOFTFAIL'}</span>
-              </>
-            )}
+      <motion.dl variants={fadeUp} className="divide-y divide-line rounded-xl border border-line bg-ink-950/40">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+            <dt className="text-[13px] text-slate-500">{k}</dt>
+            <dd className="min-w-0 break-all font-mono text-[13px] text-slate-100 sm:text-right">{v}</dd>
           </div>
-        </div>
+        ))}
+      </motion.dl>
 
-        {/* DMARC Status */}
-        <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-1">
-          <span className="text-[10px] text-slate-400 uppercase">DMARC Status</span>
-          <div className="flex items-center space-x-1.5">
-            {isDmarcPass ? (
-              <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span className="font-bold text-emerald-700">{analysis.dmarc_status || 'PASS'}</span>
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
-                <span className="font-bold text-amber-700">{analysis.dmarc_status || 'MISSING / NONE'}</span>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Mismatches */}
-        <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-1">
-          <span className="text-[10px] text-slate-400 uppercase">Sender Display Spoofing</span>
-          <div className="flex items-center space-x-1.5">
-            {hasMismatches ? (
-              <>
-                <XCircle className="w-4 h-4 text-rose-600" />
-                <span className="font-bold text-rose-700">MISMATCH DETECTED</span>
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span className="font-bold text-emerald-700">NAME ALIGNED</span>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs font-mono space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-slate-500">From Header:</span>
-          <span className="font-bold text-slate-900">{analysis.from_header || 'N/A'}</span>
-        </div>
-        <div className="flex items-center justify-between">
-          <span className="text-slate-500">Reply-To Header:</span>
-          <span className="font-bold text-slate-900">{analysis.reply_to || 'Aligned with From'}</span>
-        </div>
-        <div className="flex items-center justify-between">
-          <span className="text-slate-500">Return-Path:</span>
-          <span className="font-bold text-slate-900">{analysis.return_path || 'N/A'}</span>
-        </div>
-        <div className="flex items-center justify-between">
-          <span className="text-slate-500">Received Hops:</span>
-          <span className="font-bold text-slate-900">{analysis.received_hops} Relay Hops</span>
-        </div>
-      </div>
-    </div>
+      {mismatches.length > 0 && (
+        <motion.div variants={fadeUp} className="space-y-2.5">
+          <h3 className="text-sm font-semibold">Header mismatches</h3>
+          {mismatches.map((m, i) => {
+            const t = tierStyle(m.severity);
+            return (
+              <div key={i} className={cn('rounded-xl border p-4', t.border, t.bg)}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[13px] font-medium text-white">{m.field}</p>
+                  <span className={cn('font-mono text-[11px] uppercase', t.text)}>{m.severity}</span>
+                </div>
+                <p className="mt-1 text-[13px] text-slate-300">{m.issue}</p>
+                <p className="mt-2 break-all font-mono text-xs text-slate-400">{m.from_val} <span className="text-slate-600">≠</span> {m.target_val}</p>
+              </div>
+            );
+          })}
+        </motion.div>
+      )}
+    </motion.div>
   );
 };

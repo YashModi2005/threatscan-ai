@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Like Gmail: no inline scripts or inline event handlers -->
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self'">
+  <title>ThreatScan content-script harness</title>
+  <link rel="stylesheet" href="../content/gmail-content-script.css">
+</head>
+<body>
+  <!-- Minimal Gmail-shaped DOM. Not part of the packaged extension. -->
+  <table><tbody>
+    <tr class="zA" role="row">
+      <td class="yX"><div class="yW"><span class="yP" email="ceo@paypa1-secure.xyz" name='&lt;img src=x onerror="window.__xss=1"&gt;'>&lt;img src=x onerror="window.__xss=1"&gt; CEO</span></div></td>
+      <td class="xY"><span class="bog">URGENT: verify your account now &lt;script&gt;window.__xss=1&lt;/script&gt;</span></td>
+      <td><span class="y2">Click http://paypa1-secure.xyz/login within 24 hours</span></td>
+    </tr>
+  </tbody></table>
+  <div role="main">
+    <div class="ha"><h2 class="hP">Account suspended</h2></div>
+    <span class="gD" email="alerts@paypa1-secure.xyz">PayPal</span>
+    <div class="ii gt"><div class="a3s aiL">Your account is suspended. Verify at http://paypa1-secure.xyz/verify within 24 hours.</div></div>
+  </div>
+  <script src="content-harness.js"></script>
+  <script src="../content/gmail-content-script.js"></script>
+</body>
+</html>

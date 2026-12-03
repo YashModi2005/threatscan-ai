@@ -78,6 +78,27 @@ class ScanSummaryItem(BaseModel):
     detected_category: str
     created_at: datetime.datetime
 
+class ScanPage(BaseModel):
+    items: List[ScanSummaryItem]
+    total: int            # scans matching all filters
+    page: int
+    page_size: int
+    total_pages: int
+    tier_counts: Dict[str, int]  # per risk tier, with the channel/search filters applied but not the tier filter
+
+class TimelinePoint(BaseModel):
+    date: str  # YYYY-MM-DD in the caller's timezone
+    high: int = 0
+    medium: int = 0
+    low: int = 0
+
+class ScanStats(BaseModel):
+    total: int
+    average_risk: Optional[float] = None
+    by_tier: Dict[str, int]
+    by_channel: Dict[str, int]
+    timeline: List[TimelinePoint]
+
 class TrendPoint(BaseModel):
     date: str
     low: int = 0

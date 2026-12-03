@@ -1,104 +1,74 @@
 import React from 'react';
+import { motion } from 'framer-motion';
+import { AlertTriangle, CheckCircle2, ExternalLink, Link2Off } from 'lucide-react';
 import type { LinkThreat } from '../types/scan';
-import { ExternalLink, Globe } from 'lucide-react';
+import { cn } from '../lib/ui';
+import { fadeUp, stagger } from '../lib/motion';
+import { EmptyState } from './ui/States';
 
-interface LinkThreatViewProps {
-  links: LinkThreat[];
-}
+const ENTROPY_HIGH = 3.8;
 
-export const LinkThreatView: React.FC<LinkThreatViewProps> = ({ links }) => {
-  if (!links || links.length === 0) {
-    return (
-      <div className="p-6 text-center text-xs text-slate-500 font-mono">
-        No hyperlinks extracted from this payload.
-      </div>
-    );
-  }
+const Metric: React.FC<{ label: string; value: React.ReactNode; note?: React.ReactNode; bad?: boolean }> = ({ label, value, note, bad }) => (
+  <div className={cn('rounded-xl border p-3', bad ? 'border-rose-500/25 bg-rose-500/[0.06]' : 'border-line bg-white/[0.02]')}>
+    <p className="text-[11px] text-slate-500">{label}</p>
+    <p className={cn('mt-0.5 font-mono text-[13px] font-medium', bad ? 'text-rose-200' : 'text-slate-100')}>{value}</p>
+    {note && <p className="mt-0.5 text-[11px] text-slate-500">{note}</p>}
+  </div>
+);
+
+export const LinkThreatView: React.FC<{ links: LinkThreat[] }> = ({ links }) => {
+  if (!links?.length) return <EmptyState icon={Link2Off} title="No links found" description="No hyperlinks were extracted from this payload." />;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div className="flex items-center space-x-2">
-          <Globe className="w-4 h-4 text-blue-600" />
-          <h3 className="text-sm font-bold text-slate-900 font-heading">
-            Zero-Day Deep Link &amp; Domain Analysis ({links.length} Extracted)
-          </h3>
-        </div>
-        <span className="text-[11px] font-mono text-slate-400">Entropy &amp; RDAP Intelligence</span>
-      </div>
-
-      <div className="space-y-3">
-        {links.map((link, idx) => {
-          const isHigh = link.entropy > 3.8 || link.suspicious_tld || link.mismatch;
-          const badgeColor = isHigh ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200';
-
-          return (
-            <div key={idx} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center space-x-2 max-w-md truncate">
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="font-mono text-xs font-bold text-slate-900 truncate" title={link.url}>
-                    {link.url}
-                  </span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${badgeColor}`}>
-                    {link.risk_contribution || (isHigh ? 'High Risk Signal' : 'Clean Signal')}
-                  </span>
-                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-200">
-                    {link.domain}
-                  </span>
-                </div>
+    <motion.ul variants={stagger} initial="hidden" animate="show" className="space-y-4">
+      {links.map((link, idx) => {
+        const highEntropy = link.entropy > ENTROPY_HIGH;
+        const young = link.domain_age_days != null && link.domain_age_days < 30;
+        const risky = highEntropy || link.suspicious_tld || link.mismatch || young;
+        return (
+          <motion.li key={`${link.url}-${idx}`} variants={fadeUp} className="rounded-2xl border border-line bg-ink-950/40 p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <p className="flex items-center gap-2 font-mono text-[13px] text-slate-100">
+                  <ExternalLink className="size-3.5 shrink-0 text-slate-500" />
+                  <span className="truncate" title={link.url}>{link.url}</span>
+                </p>
+                {link.display_text && link.display_text !== link.url && (
+                  <p className="truncate pl-5.5 text-xs text-slate-500">Shown as: <span className="text-slate-300">{link.display_text}</span></p>
+                )}
               </div>
-
-              {/* Forensics Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
-                <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                  <span className="text-[10px] text-slate-400 block">Shannon Entropy</span>
-                  <span className="font-bold text-slate-900">
-                    {link.entropy !== undefined ? `${link.entropy.toFixed(2)}` : 'N/A'}
-                  </span>
-                  <span className="text-[9px] text-slate-500 block">
-                    {link.entropy && link.entropy > 3.8 ? '⚠️ High Randomness' : 'Normal'}
-                  </span>
-                </div>
-
-                <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                  <div className="flex items-center justify-between mb-0.5">
-                    <span className="text-[10px] text-slate-400">Domain Age</span>
-                    {link.domain_age_verified
-                      ? <span className="text-[8px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-1 py-0.5 rounded-full">● Live RDAP</span>
-                      : <span className="text-[8px] font-bold text-amber-600 bg-amber-50 border border-amber-200 px-1 py-0.5 rounded-full">~ Est.</span>
-                    }
-                  </div>
-                  <span className="font-bold text-slate-900 font-mono">
-                    {link.domain_age_days
-                      ? `${link.domain_age_verified ? '' : '~'}${link.domain_age_days} days`
-                      : '< 14 days (Zero-Day)'}
-                  </span>
-                  <span className="text-[9px] text-slate-500 block">
-                    {link.domain_age_days && link.domain_age_days < 30 ? '⚠️ Newly Registered' : 'Established'}
-                  </span>
-                </div>
-
-                <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                  <span className="text-[10px] text-slate-400 block">Suspicious TLD</span>
-                  <span className="font-bold text-slate-900">
-                    {link.suspicious_tld ? 'Yes (.top/.xyz/.icu)' : 'No (Standard)'}
-                  </span>
-                </div>
-
-                <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                  <span className="text-[10px] text-slate-400 block">Brand Mismatch</span>
-                  <span className="font-bold text-slate-900">
-                    {link.mismatch ? '⚠️ Spoof Detected' : 'Aligned'}
-                  </span>
-                </div>
-              </div>
+              <span className={cn('inline-flex max-w-full items-start gap-1.5 self-start rounded-lg border px-2.5 py-1 text-xs leading-snug sm:max-w-[45%]', risky ? 'border-rose-500/30 bg-rose-500/10 text-rose-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200')}>
+                {risky ? <AlertTriangle className="mt-px size-3.5 shrink-0" /> : <CheckCircle2 className="mt-px size-3.5 shrink-0" />}
+                {link.risk_contribution || (risky ? 'Risk signal' : 'Clean signal')}
+              </span>
             </div>
-          );
-        })}
-      </div>
-    </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <Metric
+                label="Shannon entropy"
+                value={Number.isFinite(link.entropy) ? link.entropy.toFixed(2) : 'N/A'}
+                bad={highEntropy}
+                note={
+                  <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/5">
+                    <motion.span className={cn('block h-full rounded-full', highEntropy ? 'bg-rose-400' : 'bg-sky-400')} initial={{ width: 0 }} animate={{ width: `${Math.min(100, (link.entropy / 5) * 100)}%` }} transition={{ duration: 0.8, delay: 0.2 }} />
+                  </span>
+                }
+              />
+              <Metric
+                label="Domain age"
+                value={link.domain_age_days != null ? `${link.domain_age_verified ? '' : '~'}${link.domain_age_days.toLocaleString()} days` : 'Unknown'}
+                bad={young}
+                note={link.domain_age_days == null ? 'RDAP lookup unavailable' : link.domain_age_verified ? 'Verified via live RDAP' : 'Estimated'}
+              />
+              <Metric label="Top-level domain" value={link.suspicious_tld ? 'High-risk TLD' : 'Standard'} bad={link.suspicious_tld} note={link.domain} />
+              <Metric label="Brand / text match" value={link.mismatch ? 'Mismatch' : 'Aligned'} bad={link.mismatch} note={link.impersonated_brand ? `Impersonates ${link.impersonated_brand}` : undefined} />
+              <Metric label="Link shortener" value={link.is_shortener ? 'Yes' : 'No'} bad={link.is_shortener} />
+              <Metric label="SSL certificate" value={link.ssl_valid ? 'Valid' : 'Invalid / none'} bad={!link.ssl_valid} />
+              {link.excessive_subdomains !== undefined && <Metric label="Subdomains" value={link.excessive_subdomains ? 'Excessive' : 'Normal'} bad={link.excessive_subdomains} />}
+            </div>
+          </motion.li>
+        );
+      })}
+    </motion.ul>
   );
 };

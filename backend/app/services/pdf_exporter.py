@@ -4,6 +4,11 @@ from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable, KeepTogether
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from typing import Dict, Any
+from xml.sax.saxutils import escape as _xml_escape
+
+
+def _esc(value) -> str:
+    return _xml_escape(str(value))
 
 class PDFExporterService:
     @staticmethod
@@ -141,7 +146,8 @@ class PDFExporterService:
         story.append(Spacer(1, 10))
 
         # ── 2. EXECUTIVE SUMMARY META TABLE ───────────────────────────
-        submitted_by = scan_data.get("submitted_by", "Authenticated User")
+        # User-controlled text is escaped: ReportLab parses Paragraph text as markup (<img src> can read local files)
+        submitted_by = _esc(scan_data.get("submitted_by", "Authenticated User"))
         channel_str = scan_data.get("channel", "email").upper()
         cat_str = scan_data.get("detected_category", "N/A")
         lang_str = scan_data.get("detected_language", "English")
@@ -200,8 +206,8 @@ class PDFExporterService:
         if not isinstance(header_info, dict):
             header_info = {}
 
-        sender_info = header_info.get("from") or header_info.get("sender") or "N/A"
-        subject_info = header_info.get("subject") or "N/A"
+        sender_info = _esc(header_info.get("from") or header_info.get("sender") or "N/A")
+        subject_info = _esc(header_info.get("subject") or "N/A")
 
         raw_input = scan_data.get("raw_input", "").strip()
         if len(raw_input) > 800:
@@ -323,7 +329,7 @@ class PDFExporterService:
                 risk_contrib = l.get("risk_contribution") or "Suspicious URL pattern"
 
                 link_table_data.append([
-                    Paragraph(f"<font color='#2563EB'><u>{raw_url}</u></font>", style_cell_text),
+                    Paragraph(f"<font color='#2563EB'><u>{_esc(raw_url)}</u></font>", style_cell_text),
                     Paragraph(age_str, style_cell_text),
                     Paragraph(entropy_str, style_cell_text),
                     Paragraph(risk_contrib, style_cell_text)

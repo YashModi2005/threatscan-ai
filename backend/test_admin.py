@@ -9,13 +9,13 @@ if sys.platform == "win32":
 
 # Auto-detect whether backend is running on port 8500 or port 8000
 BASE = "http://127.0.0.1:8500/api/v1"
-ADMIN_URL = "http://127.0.0.1:8500/admin"
+ADMIN_URL = "http://127.0.0.1:8500/api/v1/admin"  # the root-level /admin duplicate was removed
 for candidate in ["http://127.0.0.1:8500", "http://127.0.0.1:8000"]:
     try:
         r = httpx.get(f"{candidate}/docs", timeout=1.5)
         if r.status_code == 200 and ("Swagger UI" in r.text or "openapi" in r.text):
             BASE = f"{candidate}/api/v1"
-            ADMIN_URL = f"{candidate}/admin"
+            ADMIN_URL = f"{candidate}/api/v1/admin"
             break
     except Exception:
         continue
@@ -30,8 +30,8 @@ print("Status:", r1.status_code)
 assert r1.status_code == 401, f"Expected 401, got {r1.status_code}"
 print("Pass: 401 Unauthorized without credentials\n")
 
-# TEST 2: User whose email contains 'admin' but role 'analyst' -> 401
-print("=== TEST 2: EMAIL CONTAINS 'admin' BUT ROLE 'analyst' (expect 401) ===")
+# TEST 2: User whose email contains 'admin' but role 'analyst' -> 403 (authenticated, not an admin)
+print("=== TEST 2: EMAIL CONTAINS 'admin' BUT ROLE 'analyst' (expect 403) ===")
 fake_admin_email = f"admin_impostor_{uuid.uuid4().hex[:6]}@example.com"
 r_reg = httpx.post(f"{BASE}/auth/register", json={
     "display_name": "Admin Impostor",
@@ -45,8 +45,8 @@ if r_reg.status_code != 200:
 analyst_token = r_reg.json()["access_token"]
 r2 = httpx.get(f"{ADMIN_URL}/users", headers={"Authorization": f"Bearer {analyst_token}"})
 print("Status:", r2.status_code)
-assert r2.status_code == 401, f"Expected 401, got {r2.status_code}"
-print("Pass: User with 'admin' in email but user_role='analyst' denied with 401\n")
+assert r2.status_code == 403, f"Expected 403, got {r2.status_code}"
+print("Pass: User with 'admin' in email but user_role='analyst' denied with 403\n")
 
 # TEST 3: User with user_role == 'admin' -> 200
 print("=== TEST 3: USER WITH user_role == 'admin' (expect 200) ===")

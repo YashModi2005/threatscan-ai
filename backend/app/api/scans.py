@@ -1,21 +1,41 @@
+import math
 import uuid
 import datetime
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
+from fastapi.concurrency import run_in_threadpool
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, func, or_
 
+from app.core import rate_limit
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.user import User, Scan
-from app.schemas.scan import ScanResponse, ScanSummaryItem
+from app.schemas.scan import ScanResponse, ScanSummaryItem, ScanPage, ScanStats, TimelinePoint
 from app.services.email_parser import email_parser
 from app.services.url_engine import url_engine
 from app.services.text_classifier import text_classifier
-from app.services.qr_decoder import qr_decoder
+from app.services.qr_decoder import qr_decoder, InvalidQRImage
 from app.services.ml_fusion import ml_fusion
 
 router = APIRouter(prefix="/scans", tags=["Scans"])
+
+CHANNELS = ("email", "sms", "whatsapp", "qr")
+TIERS = ("Critical", "High", "Medium", "Low")
+# Each link costs up to a few RDAP lookups; a message stuffed with links must not tie up the server
+MAX_LINKS_ANALYZED = 25
+_SUMMARY_COLUMNS = (Scan.id, Scan.channel, Scan.risk_score, Scan.risk_tier, Scan.detected_category, Scan.created_at)
+
+
+def _summary(row) -> ScanSummaryItem:
+    return ScanSummaryItem(id=row.id, channel=row.channel, risk_score=row.risk_score, risk_tier=row.risk_tier,
+                           detected_category=row.detected_category, created_at=row.created_at)
+
+
+def _tier_label(tier: Optional[str]) -> str:
+    t = (tier or "").strip().capitalize()
+    return t if t in TIERS else "Low"
 
 @router.post("", response_model=ScanResponse)
 async def create_scan(
@@ -31,8 +51,16 @@ async def create_scan(
     current_user: User = Depends(get_current_user)
 ):
     channel_clean = channel.lower().strip()
-    if channel_clean not in ["email", "sms", "whatsapp", "qr"]:
+    if channel_clean not in CHANNELS:
         raise HTTPException(status_code=400, detail="Invalid channel. Must be email, sms, whatsapp, or qr.")
+
+    await rate_limit.hit(f"scan-user:{current_user.id}", settings.RATE_LIMIT_SCANS_PER_USER,
+                         "You're scanning too quickly. Please wait a moment and try again.")
+
+    if content and len(content) > settings.MAX_SCAN_TEXT_CHARS:
+        raise HTTPException(status_code=413, detail=f"Message is too long (max {settings.MAX_SCAN_TEXT_CHARS:,} characters).")
+    if (email_subject and len(email_subject) > 1000) or (email_sender and len(email_sender) > 1000):
+        raise HTTPException(status_code=400, detail="Email subject or sender is too long.")
 
     raw_text = content or ""
     if channel_clean == "email":
@@ -56,14 +84,21 @@ async def create_scan(
             decoded_qr_url = raw_text.strip()
         else:
             try:
-                contents = await file.read()
+                # Size is known before reading: Starlette spools the part and records it
+                if file.size is not None and file.size > settings.MAX_QR_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail=f"Image is too large (max {settings.MAX_QR_UPLOAD_BYTES // (1024 * 1024)} MB).")
+                contents = await file.read(settings.MAX_QR_UPLOAD_BYTES + 1)
                 if not contents or len(contents) == 0:
                     if raw_text:
                         decoded_qr_url = raw_text.strip()
                     else:
                         raise HTTPException(status_code=400, detail="Uploaded QR image file is empty.")
                 else:
-                    decoded = qr_decoder.decode_qr_image_bytes(contents)
+                    try:
+                        # CPU-bound OpenCV work: keep it off the event loop so other requests aren't stalled
+                        decoded = await run_in_threadpool(qr_decoder.decode_qr_image_bytes, contents)
+                    except InvalidQRImage as e:
+                        raise HTTPException(status_code=413 if str(e).startswith("Image is too large") else 400, detail=str(e))
                     if not decoded:
                         if raw_text:
                             decoded_qr_url = raw_text.strip()
@@ -86,7 +121,7 @@ async def create_scan(
 
     # Step 1: Extract URLs & run Zero-Day URL Threat Engine (Phase 3)
     text_to_search_urls = decoded_qr_url if decoded_qr_url else raw_text
-    extracted_url_items = url_engine.extract_urls(text_to_search_urls)
+    extracted_url_items = url_engine.extract_urls(text_to_search_urls)[:MAX_LINKS_ANALYZED]
     
     link_analysis_results = []
     for item in extracted_url_items:
@@ -176,24 +211,109 @@ async def create_scan(
 
 @router.get("", response_model=List[ScanSummaryItem])
 async def list_scans(
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    stmt = select(Scan).where(Scan.user_id == current_user.id).order_by(desc(Scan.created_at)).limit(limit)
-    result = await db.execute(stmt)
-    scans = result.scalars().all()
-    
-    return [
-        ScanSummaryItem(
-            id=s.id,
-            channel=s.channel,
-            risk_score=s.risk_score,
-            risk_tier=s.risk_tier,
-            detected_category=s.detected_category,
-            created_at=s.created_at
-        ) for s in scans
-    ]
+    """Most recent scans (simple list, kept for existing clients). The web app uses /scans/page and /scans/stats."""
+    stmt = (select(*_SUMMARY_COLUMNS).where(Scan.user_id == current_user.id)
+            .order_by(desc(Scan.created_at)).offset(offset).limit(limit))
+    return [_summary(r) for r in (await db.execute(stmt)).all()]
+
+
+@router.get("/page", response_model=ScanPage)
+async def list_scans_page(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    channel: Optional[str] = Query(None, max_length=20),
+    risk_tier: Optional[str] = Query(None, max_length=20),
+    search: Optional[str] = Query(None, max_length=100),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """One page of the caller's own scans, filtered and counted in the database."""
+    base = [Scan.user_id == current_user.id]  # ownership: every query below starts from this
+    if channel and channel.lower() in CHANNELS:
+        base.append(func.lower(Scan.channel) == channel.lower())
+    if search and search.strip():
+        term = "%" + search.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        base.append(or_(
+            func.lower(Scan.detected_category).like(term, escape="\\"),
+            func.lower(Scan.id).like(term, escape="\\"),
+            func.lower(Scan.channel).like(term, escape="\\"),
+        ))
+
+    tier_rows = (await db.execute(
+        select(func.lower(Scan.risk_tier), func.count()).where(*base).group_by(func.lower(Scan.risk_tier))
+    )).all()
+    tier_counts = {t: 0 for t in TIERS}
+    for tier, n in tier_rows:
+        tier_counts[_tier_label(tier)] += n
+
+    conds = list(base)
+    if risk_tier and risk_tier.capitalize() in TIERS:
+        conds.append(func.lower(Scan.risk_tier) == risk_tier.lower())
+        total = tier_counts[risk_tier.capitalize()]
+    else:
+        total = sum(tier_counts.values())
+
+    total_pages = max(1, math.ceil(total / page_size))
+    rows = (await db.execute(
+        select(*_SUMMARY_COLUMNS).where(*conds).order_by(desc(Scan.created_at), desc(Scan.id))
+        .offset((page - 1) * page_size).limit(page_size)
+    )).all()
+    return ScanPage(items=[_summary(r) for r in rows], total=total, page=page, page_size=page_size,
+                    total_pages=total_pages, tier_counts=tier_counts)
+
+
+@router.get("/stats", response_model=ScanStats)
+async def scan_stats(
+    days: int = Query(14, ge=1, le=90),
+    tz_offset_minutes: int = Query(0, ge=-840, le=840, description="JavaScript Date.getTimezoneOffset() of the caller"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Dashboard aggregates over ALL of the caller's scans, computed in the database (no row cap)."""
+    owner = Scan.user_id == current_user.id
+    total, avg = (await db.execute(select(func.count(), func.avg(Scan.risk_score)).where(owner))).one()
+
+    by_tier = {t: 0 for t in TIERS}
+    for tier, n in (await db.execute(
+        select(func.lower(Scan.risk_tier), func.count()).where(owner).group_by(func.lower(Scan.risk_tier))
+    )).all():
+        by_tier[_tier_label(tier)] += n
+
+    by_channel = {c: 0 for c in CHANNELS}
+    for ch, n in (await db.execute(
+        select(func.lower(Scan.channel), func.count()).where(owner).group_by(func.lower(Scan.channel))
+    )).all():
+        if ch in by_channel:
+            by_channel[ch] += n
+
+    # Daily buckets in the caller's local time (created_at is stored as naive UTC)
+    shift = datetime.timedelta(minutes=tz_offset_minutes)
+    local_today = (datetime.datetime.utcnow() - shift).date()
+    first_day = local_today - datetime.timedelta(days=days - 1)
+    since_utc = datetime.datetime.combine(first_day, datetime.time()) + shift
+    buckets = {first_day + datetime.timedelta(days=i): TimelinePoint(date=(first_day + datetime.timedelta(days=i)).isoformat())
+               for i in range(days)}
+    for created_at, tier in (await db.execute(
+        select(Scan.created_at, Scan.risk_tier).where(owner, Scan.created_at >= since_utc)
+    )).all():
+        point = buckets.get((created_at - shift).date())
+        if not point:
+            continue
+        label = _tier_label(tier)
+        if label in ("Critical", "High"):
+            point.high += 1
+        elif label == "Medium":
+            point.medium += 1
+        else:
+            point.low += 1
+
+    return ScanStats(total=total or 0, average_risk=round(avg, 2) if avg is not None else None,
+                     by_tier=by_tier, by_channel=by_channel, timeline=list(buckets.values()))
 
 @router.get("/{scan_id}", response_model=ScanResponse)
 async def get_scan_details(
@@ -201,7 +321,8 @@ async def get_scan_details(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    stmt = select(Scan).where(Scan.id == scan_id)
+    # Ownership enforced in the query: other users' scans are indistinguishable from missing ones
+    stmt = select(Scan).where(Scan.id == scan_id, Scan.user_id == current_user.id)
     result = await db.execute(stmt)
     scan = result.scalar_one_or_none()
 
@@ -252,8 +373,8 @@ async def delete_scan(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Deletes a scan record by ID."""
-    stmt = select(Scan).where(Scan.id == scan_id)
+    """Deletes a scan record by ID (owner only)."""
+    stmt = select(Scan).where(Scan.id == scan_id, Scan.user_id == current_user.id)
     result = await db.execute(stmt)
     scan = result.scalar_one_or_none()
 

@@ -77,6 +77,30 @@ export interface ScanSummaryItem {
   created_at: string;
 }
 
+export interface ScanPage {
+  items: ScanSummaryItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  /** Per risk tier, with the channel/search filters applied but not the tier filter. */
+  tier_counts: Record<RiskTier, number>;
+}
+
+export interface ScanStats {
+  total: number;
+  average_risk: number | null;
+  by_tier: Record<RiskTier, number>;
+  by_channel: Record<ChannelType, number>;
+  timeline: { date: string; high: number; medium: number; low: number }[];
+}
+
+export interface AuthProviders {
+  firebase: boolean;
+  google_client_id: string | null;
+  demo_google: boolean;
+}
+
 export interface TrendPoint {
   date: string;
   low: number;

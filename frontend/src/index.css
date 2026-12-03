@@ -1,116 +1,132 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Poppins:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
-/* ─── ThreatScan AI Light Enterprise Design System ─── */
+/* ─── ThreatScan AI · dark SOC design system ─── */
 @theme {
-  --color-primary: #2563EB;
-  --color-primary-hover: #1D4ED8;
-  --color-accent: #06B6D4;
-  --color-secondary-accent: #14B8A6;
-  --color-success: #16A34A;
-  --color-warning: #EA580C;
-  --color-danger: #DC2626;
-  --color-border: #E2E8F0;
-  
-  --color-bg-main: #FFFFFF;
-  --color-bg-subtle: #F8FAFC;
-  --color-bg-card: #FFFFFF;
-  --color-text-primary: #0F172A;
-  --color-text-secondary: #475569;
-  --color-text-muted: #64748B;
+  /* Surfaces: deep navy → charcoal */
+  --color-ink-950: #05080F;
+  --color-ink-900: #080D18;
+  --color-ink-850: #0B1220;
+  --color-ink-800: #0F1729;
+  --color-ink-700: #16203A;
+  --color-ink-600: #1E2A47;
+  --color-line: rgb(148 163 184 / 0.12);
+  --color-line-strong: rgb(148 163 184 / 0.22);
 
-  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  --font-heading: 'Poppins', 'Inter', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  /* Accents */
+  --color-signal: #38BDF8;      /* cyan-blue primary */
+  --color-signal-strong: #0EA5E9;
+  --color-electric: #3B82F6;
 
-  --radius-card: 16px;
-  --radius-button: 12px;
-  
-  --shadow-card: 0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
-  --shadow-card-hover: 0 12px 30px -4px rgba(37, 99, 235, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.05);
-  --shadow-glow-blue: 0 0 20px rgba(37, 99, 235, 0.2);
+  /* Risk scale */
+  --color-safe: #34D399;
+  --color-low: #34D399;
+  --color-medium: #FBBF24;
+  --color-high: #FB923C;
+  --color-critical: #F43F5E;
+
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --shadow-panel: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 12px 32px -16px rgb(0 0 0 / 0.6);
+  --shadow-glow: 0 0 0 1px rgb(56 189 248 / 0.25), 0 8px 32px -8px rgb(56 189 248 / 0.35);
+
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-scan-line: scanLine 2.4s ease-in-out infinite;
 }
 
-/* ─── Base Styles ─── */
-*, *::before, *::after {
-  box-sizing: border-box;
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+@keyframes scanLine {
+  0%, 100% { transform: translateY(-100%); opacity: 0; }
+  10%, 90% { opacity: 1; }
+  50% { transform: translateY(100%); }
 }
 
+/* ─── Base ─── */
+html { color-scheme: dark; }
 body {
-  background-color: #F8FAFC;
-  color: #0F172A;
-  font-family: 'Inter', system-ui, sans-serif;
+  background: var(--color-ink-950);
+  color: #E2E8F0;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
+#root { min-height: 100vh; }
+::selection { background: rgb(56 189 248 / 0.35); color: #fff; }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: 'Poppins', sans-serif;
+h1, h2, h3, h4 { letter-spacing: -0.02em; color: #F8FAFC; }
+
+:focus-visible { outline: 2px solid var(--color-signal); outline-offset: 2px; border-radius: 6px; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(148 163 184 / 0.18); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgb(148 163 184 / 0.3); }
+
+/* ─── Shared surfaces ─── */
+@layer components {
+  .panel {
+    background: linear-gradient(180deg, rgb(15 23 41 / 0.9), rgb(11 18 32 / 0.9));
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    box-shadow: var(--shadow-panel);
+  }
+  .panel-interactive {
+    transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .panel-interactive:hover {
+    border-color: rgb(56 189 248 / 0.35);
+    box-shadow: var(--shadow-panel), 0 16px 40px -20px rgb(56 189 248 / 0.4);
+    transform: translateY(-2px);
+  }
+  .field {
+    width: 100%;
+    background: rgb(5 8 15 / 0.6);
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.75rem;
+    color: #F1F5F9;
+    font-size: 0.875rem;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  }
+  .field::placeholder { color: #64748B; }
+  .field:hover { border-color: rgb(148 163 184 / 0.35); }
+  .field:focus {
+    outline: none;
+    border-color: var(--color-signal);
+    background: rgb(5 8 15 / 0.85);
+    box-shadow: 0 0 0 4px rgb(56 189 248 / 0.12);
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #7DD3FC;
+  }
+  .grid-backdrop {
+    background-image:
+      linear-gradient(to right, rgb(148 163 184 / 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(148 163 184 / 0.06) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, rgb(148 163 184 / 0.06) 25%, rgb(148 163 184 / 0.14) 50%, rgb(148 163 184 / 0.06) 75%);
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+    border-radius: 0.5rem;
+  }
 }
 
-code, pre, .font-mono {
-  font-family: 'JetBrains Mono', monospace;
-}
+/* Recharts: no focus box around the chart surface */
+.recharts-wrapper *:focus { outline: none; }
 
-/* ─── Custom Scrollbar ─── */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #F1F5F9; }
-::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 6px; }
-::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
-
-/* ─── Glassmorphism Light ─── */
-.glass-nav {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid #E2E8F0;
-}
-
-.glass-card {
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(12px);
-  border: 1px solid #E2E8F0;
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05);
-}
-
-/* ─── Subtle Cyber Patterns ─── */
-.bg-grid-pattern {
-  background-size: 32px 32px;
-  background-image: 
-    linear-gradient(to right, rgba(226, 232, 240, 0.6) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(226, 232, 240, 0.6) 1px, transparent 1px);
-}
-
-.bg-dot-pattern {
-  background-image: radial-gradient(rgba(203, 213, 225, 0.7) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-
-/* ─── Keyframe Animations ─── */
-@keyframes radarSweep {
-  0% { transform: translateX(-100%); opacity: 0.8; }
-  50% { opacity: 0.4; }
-  100% { transform: translateX(200%); opacity: 0; }
-}
-
-@keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 10px rgba(37, 99, 235, 0.15); }
-  50% { box-shadow: 0 0 25px rgba(37, 99, 235, 0.4); }
-}
-
-@keyframes floatGentle {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-4px); }
-}
-
-.animate-radar-sweep {
-  animation: radarSweep 1.8s infinite ease-in-out;
-}
-
-.animate-pulse-glow {
-  animation: pulseGlow 2s infinite;
-}
-
-.animate-float {
-  animation: floatGentle 3s ease-in-out infinite;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
