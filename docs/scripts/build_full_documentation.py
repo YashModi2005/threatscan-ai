@@ -279,7 +279,7 @@ def generate_story(is_pass_two=False):
         "<b>Pre-Click Browser Defense:</b> Inject a Manifest V3 browser extension into Gmail to flag deceptive messages before user interaction [8].",
         "<b>Multilingual Intent Recognition:</b> Detect urgency and scam pressure across English, Hindi, Gujarati, and Hinglish without online APIs [5].",
         "<b>Zero-Day Domain &amp; Link Forensics:</b> Query live RDAP registries for creation age (&lt;14 days) and brand typosquatting [9].",
-        "<b>Machine Learning Safety Scoring:</b> Deploy a trained XGBoost classifier over 12 structural URL features achieving 93.1% accuracy [1], [2].",
+        "<b>Machine Learning Safety Scoring:</b> Deploy a trained XGBoost classifier over 35 URL features (90.4% accuracy on test links) [1], [2].",
         "<b>Transparent Clue Attribution:</b> Replace opaque black-box decisions with plain-English factor breakdowns for all score adjustments [3].",
         "<b>Interactive AI Copilot &amp; Playbooks:</b> Provide actionable remediation checklists and offline local AI copilot (Ollama LLM) guidance [10].",
         "<b>Formal Audit Documentation:</b> Enable one-click generation of printable PDF incident reports and multi-sheet Excel audit spreadsheets [11]."
@@ -300,7 +300,7 @@ def generate_story(is_pass_two=False):
         ("1. Input &amp; Parsing", "Accepts text, .EML email source files, and image screenshots containing QR codes."),
         ("2. Multilingual Text Intent", "Detects scam phrasing and urgency across English, Hinglish, Hindi, and Gujarati (14 scam categories)."),
         ("3. Deep Link &amp; Domain Engine", "Extracts URLs, queries RDAP domain creation age (&lt;14 days), checks entropy and typosquatting [9]."),
-        ("4. Machine Learning Classifier", "Evaluates 12 structural domain features using trained XGBoost with 93.1% test accuracy [1], [2]."),
+        ("4. Machine Learning Classifier", "Evaluates 35 URL features using trained XGBoost with 90.4% test accuracy [1], [2]."),
         ("5. Email Header Inspector", "Parses RFC 822 headers to detect sender display-name spoofing and inspects SPF, DKIM, and DMARC."),
         ("6. QR Code Matrix Decoder", "Applies computer vision (OpenCV) and image binarization to decode web links in QR image files [4]."),
         ("7. Multi-Engine Risk Fusion", "Fuses text, headers, domain age, and ML scores into a composite 0-100 score and 4 risk tiers [3]."),
@@ -330,7 +330,7 @@ def generate_story(is_pass_two=False):
         [Paragraph("<b>Component Layer</b>", style_th), Paragraph("<b>Technologies &amp; Frameworks</b>", style_th), Paragraph("<b>Role in ThreatScan AI</b>", style_th)],
         [Paragraph("Frontend Client", style_td), Paragraph("React 18, Vite, TypeScript, Tailwind CSS, Lucide Icons [8]", style_td), Paragraph("Fast, responsive, single-page web user interface with staged verdict animations and real-time dashboard.", style_td)],
         [Paragraph("Backend API Gateway", style_td), Paragraph("FastAPI (Python 3.14), Uvicorn, Pydantic v2 [7]", style_td), Paragraph("High-performance asynchronous REST API server handling request validation, routing, and response serialization.", style_td)],
-        [Paragraph("Machine Learning", style_td), Paragraph("XGBoost, Scikit-Learn, Pandas, NumPy [1], [2]", style_td), Paragraph("Trained URL risk classifier evaluating structural web address patterns with 93.1% benchmark accuracy.", style_td)],
+        [Paragraph("Machine Learning", style_td), Paragraph("XGBoost, Scikit-Learn, Pandas, NumPy [1], [2]", style_td), Paragraph("Trained URL risk classifier evaluating structural web address patterns with 90.4% benchmark accuracy.", style_td)],
         [Paragraph("Computer Vision", style_td), Paragraph("OpenCV (cv2), PIL (Pillow) [4]", style_td), Paragraph("Image thresholding, preprocessing, and QR code matrix payload decoding for quishing detection.", style_td)],
         [Paragraph("Database &amp; Storage", style_td), Paragraph("SQLite 3, SQLAlchemy 2.0 (AsyncIO), aiosqlite", style_td), Paragraph("Lightweight, zero-configuration relational database storing registered users and complete scan forensic records.", style_td)],
         [Paragraph("AI Assistant", style_td), Paragraph("Ollama (Llama 3.1 / Mistral Local Model) [10]", style_td), Paragraph("On-premise, privacy-preserving conversational security copilot providing remediation advice.", style_td)],
@@ -515,7 +515,7 @@ def generate_story(is_pass_two=False):
     # Part C: Runtime Data
     story.append(Paragraph("PART C - RUNTIME DATA (not stored in the database)", style_h2))
     story.append(Paragraph("• <b>Email verification codes:</b> in-memory dict in auth.py {email -> otp, expires_at (5 min), pending full name, pending password hash}", style_body))
-    story.append(Paragraph("• <b>Detection benchmark:</b> fixed values from /metrics/benchmark (new_domain_accuracy 94.8, blocklist_accuracy 41.2, detection_lift 53.6, precision 0.93, recall 0.96, f1_score 0.94, domains_evaluated 500)", style_body))
+    story.append(Paragraph("• <b>Detection benchmark:</b> measured by train_url_model.py (accuracy 0.904, precision 0.897, recall 0.914, f1_score 0.905, test_samples 3772, accuracy on unseen websites 0.858)", style_body))
     story.append(Paragraph("• <b>Incident report:</b> generated per request as PDF/JSON/Excel (scan_id, file name, risk_tier, created time); not stored", style_body))
     story.append(Paragraph("• <b>Scam keywords:</b> computed at runtime from keyword lists in text_classifier.py", style_body))
     story.append(PageBreak())
@@ -647,7 +647,7 @@ def generate_story(is_pass_two=False):
     story.append(make_screenshot_flowable(
         "7.13", "Machine Learning Evaluation Benchmarks",
         "http://localhost:5200/benchmarks",
-        "Transparent model evaluation dashboard displaying test accuracy (93.1%), F1-score (92.2%), confusion matrix values, ROC-AUC curve, and live sub-50ms inference latency.",
+        "Transparent model evaluation dashboard displaying test accuracy (90.4%), F1-score (90.5%), confusion matrix values, and live sub-50ms inference latency.",
         "client_ml_benchmarks.png"
     ))
     story.append(make_screenshot_flowable(
@@ -784,7 +784,7 @@ def build_docx_document():
         "• Pre-Click Browser Defense: Real-time Gmail triage extension [8].\n"
         "• Multilingual Intent Detection: English, Hindi, Gujarati, and Hinglish scam detection [5].\n"
         "• Zero-Day Domain Forensics: RDAP domain age (<14 days) and entropy inspection [9].\n"
-        "• Machine Learning Safety Scoring: Trained XGBoost model (93.1% accuracy) [1], [2].\n"
+        "• Machine Learning Safety Scoring: Trained XGBoost model (90.4% accuracy) [1], [2].\n"
         "• Transparent Clue Attribution: Simple, plain-English reasons for risk scores [3].\n"
         "• Interactive AI Copilot: Contextual offline remediation guidance via Ollama LLM [10].\n"
         "• Formal Audit Export: Printable PDF incident reports and multi-sheet Excel workbooks [11]."
@@ -864,7 +864,7 @@ def build_docx_document():
 
     doc.add_heading("PART C - RUNTIME DATA (not stored in the database)", level=2)
     doc.add_paragraph("• Email verification codes: in-memory dict in auth.py {email -> otp, expires_at (5 min), pending full name, pending password hash}")
-    doc.add_paragraph("• Detection benchmark: fixed values from /metrics/benchmark (new_domain_accuracy 94.8, blocklist_accuracy 41.2, detection_lift 53.6, precision 0.93, recall 0.96, f1_score 0.94, domains_evaluated 500)")
+    doc.add_paragraph("• Detection benchmark: measured by train_url_model.py (accuracy 0.904, precision 0.897, recall 0.914, f1_score 0.905, test_samples 3772, accuracy on unseen websites 0.858)")
     doc.add_paragraph("• Incident report: generated per request as PDF/JSON/Excel (scan_id, file name, risk_tier, created time); not stored")
     doc.add_paragraph("• Scam keywords: computed at runtime from keyword lists in text_classifier.py")
     doc.add_page_break()
@@ -901,7 +901,7 @@ def build_docx_document():
         ("Interactive AI Security Copilot", "client_ai_copilot.png", "http://localhost:5200/assistant", "Local offline conversational assistant providing immediate safety guidance."),
         ("Historical Scans Archive", "client_scan_history.png", "http://localhost:5200/history", "History view displaying matching scores and risk tiers."),
         ("Threat Trends Analytics", "client_threat_trends.png", "http://localhost:5200/trends", "Threat analytics view displaying weekly volume and attack channels."),
-        ("Machine Learning Evaluation Benchmarks", "client_ml_benchmarks.png", "http://localhost:5200/benchmarks", "Model benchmark evaluation displaying 93.1% accuracy and F1 metrics."),
+        ("Machine Learning Evaluation Benchmarks", "client_ml_benchmarks.png", "http://localhost:5200/benchmarks", "Model benchmark evaluation displaying 90.4% accuracy and F1 metrics."),
         ("Gmail Browser Extension", "client_gmail_extension.png", "Chrome MV3 Extension (mail.google.com)", "Pre-click triage badges and forensic hover card injected into Gmail."),
         ("Generated Incident Audit Report (PDF)", "report_pdf_sample.png", "http://127.0.0.1:8500/api/v1/scans/scn_sample_sms/export?format=pdf", "Official printable PDF report summarizing incident findings."),
         ("Generated Incident Audit Report (Excel)", "report_excel_sample.png", "http://127.0.0.1:8500/api/v1/scans/scn_sample_sms/export?format=xlsx", "Multi-sheet Excel audit workbook for institutional reporting.")

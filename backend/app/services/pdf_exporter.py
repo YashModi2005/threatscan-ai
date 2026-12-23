@@ -129,7 +129,7 @@ class PDFExporterService:
                 Paragraph(f"<b>CONFIDENTIAL</b><br/>Ref: {scan_data.get('id', 'N/A')}", ParagraphStyle('RightH', fontName='Helvetica-Bold', fontSize=9, leading=12, textColor=colors.HexColor("#38BDF8"), alignment=2))
             ],
             [
-                Paragraph("Automated Zero-Day Security Scan & Machine Learning Feature Analysis", style_doc_sub),
+                Paragraph("Automated Scam and Phishing Check", style_doc_sub),
                 Paragraph(f"Date: {scan_data.get('created_at', 'N/A')}", ParagraphStyle('RightD', fontName='Helvetica', fontSize=8, leading=10, textColor=colors.HexColor("#94A3B8"), alignment=2))
             ]
         ]
@@ -238,7 +238,7 @@ class PDFExporterService:
         story.append(Spacer(1, 14))
 
         # ── 4. SHAP EXPLANATIONS & RISK TRIGGERS ───────────────────────
-        story.append(Paragraph("2. Threat Analysis & SHAP Feature Attributions", style_section_heading))
+        story.append(Paragraph("2. Reasons for This Score", style_section_heading))
         story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceBefore=2, spaceAfter=8))
 
         shap_items = scan_data.get("shap_explanations") or []
@@ -307,7 +307,7 @@ class PDFExporterService:
         if not isinstance(links, list):
             links = []
         if links:
-            story.append(Paragraph("3. Extracted URLs & Zero-Day Domain Intelligence", style_section_heading))
+            story.append(Paragraph("3. Links Found", style_section_heading))
             story.append(HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceBefore=2, spaceAfter=8))
 
             link_table_data = [
@@ -323,8 +323,8 @@ class PDFExporterService:
                 if len(raw_url) > 40:
                     raw_url = raw_url[:37] + "..."
                 
-                age_days = l.get("domain_age_days")
-                age_str = f"{age_days} days" if age_days is not None else "Zero-Day / New"
+                age_days = l.get("domain_age_days") if l.get("domain_age_verified") else None
+                age_str = f"{age_days} days" if age_days is not None else "Unknown"
                 entropy_str = f"{l.get('entropy', 0.0):.2f}" if l.get('entropy') is not None else "N/A"
                 risk_contrib = l.get("risk_contribution") or "Suspicious URL pattern"
 

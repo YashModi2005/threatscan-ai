@@ -506,7 +506,7 @@ def build_document():
     add_heading_2(doc, "4.2 Project Objectives")
     add_bullet_p(doc, "Build a unified threat scanner supporting 4 channels: Email, SMS, WhatsApp, and QR codes.", "Multi-Channel Protection: ")
     add_bullet_p(doc, "Detect brand-new malicious domains (< 14 days old) before they appear on static blocklists using ICANN RDAP query protocols [4].", "Zero-Day Detection: ")
-    add_bullet_p(doc, "Evaluate 12 structural URL features with a trained XGBoost model achieving 93.1% empirical accuracy [2].", "Machine Learning Classification: ")
+    add_bullet_p(doc, "Evaluate 35 URL features with a trained XGBoost model (90.4% accuracy on test links) [2].", "Machine Learning Classification: ")
     add_bullet_p(doc, "Identify social engineering intent in English, Hindi, Gujarati, and Hinglish across 14 major scam categories.", "Multilingual Intent Engine: ")
     add_bullet_p(doc, "Calculate a normalized 0 to 100 risk score and classify threats into 4 simple tiers: Critical, High, Medium, and Low.", "Clear Risk Scoring: ")
     add_bullet_p(doc, "Translate complex ML weights into plain English clues so non-technical users understand why a message is risky [3].", "Explainable AI (XAI): ")
@@ -527,7 +527,7 @@ def build_document():
     add_bullet_p(doc, "Accepts multi-channel inputs, decodes QR matrixes using OpenCV [9], and parses email headers for sender spoofing [6, 7].", "2. Content Ingestion & Parsing Module: ")
     add_bullet_p(doc, "Evaluates social engineering patterns across 14 scam categories in English, Hindi, and Gujarati.", "3. Multilingual Intent Engine: ")
     add_bullet_p(doc, "Queries ICANN RDAP servers to extract domain creation dates, checks high-risk TLDs (.top, .xyz), and detects brand typosquatting.", "4. Link & Domain Forensics Module: ")
-    add_bullet_p(doc, "Executes a trained XGBoost model over 12 structural URL features to predict phishing probability [2].", "5. Machine Learning Inference Engine: ")
+    add_bullet_p(doc, "Executes a trained XGBoost model over 35 URL features to predict phishing probability [2].", "5. Machine Learning Inference Engine: ")
     add_bullet_p(doc, "Combines text intent, email headers, domain age, and ML score into a single normalized 0–100 score.", "6. Multi-Signal Fusion Engine: ")
     add_bullet_p(doc, "Connects to a local Ollama LLM instance (Llama 3.1) to answer analyst questions and provide remediation playbooks.", "7. Local AI Security Copilot: ")
     add_bullet_p(doc, "Generates professional PDF forensic summaries and Excel audit ledgers using ReportLab and OpenPyXL.", "8. Forensic Reporting Module: ")
@@ -549,7 +549,7 @@ def build_document():
         ["Backend API", "FastAPI (Python) [10]", "v0.141.1", "High-performance asynchronous REST API gateway"],
         ["Application Server", "Uvicorn", "v0.52.0", "ASGI production web server running on port 8500"],
         ["Database", "SQLite + SQLAlchemy", "v2.0 (asyncio)", "Relational audit persistence for users and scans"],
-        ["Machine Learning", "XGBoost + Scikit-Learn [2]", "v3.3.0 / v1.9.0", "12-feature structural domain classification (93.1% acc)"],
+        ["Machine Learning", "XGBoost + Scikit-Learn [2]", "v3.3.0 / v1.9.0", "35-feature link classification (90.4% on test links)"],
         ["QR Forensics", "OpenCV [9] + PyZbar", "v5.0.0.93 / v0.1.9", "Quishing QR matrix extraction and decoding"],
         ["Domain Age", "ICANN RDAP Protocol [4]", "REST / HTTP", "Live zero-day domain registration age discovery"],
         ["Local AI Copilot", "Ollama (Llama 3.1)", "Local 11434", "Offline LLM security assistant for private remediation"],
@@ -566,7 +566,7 @@ def build_document():
         "2. Multilingual Intent Classification: Regex keyword patterns evaluate social engineering intent across 14 categories.\n"
         "3. Live Link & Domain Forensics: Extracted URLs are resolved against ICANN RDAP servers to determine exact registration age. "
         "Domains registered within the last 14 days are immediately flagged as dangerous zero-day assets. Character entropy is computed.\n"
-        "4. Machine Learning Structural Scoring: The URL is vectorized into 12 structural features and evaluated by the trained XGBoost model.\n"
+        "4. Machine Learning Structural Scoring: The URL is vectorized into 35 features and evaluated by the trained XGBoost model.\n"
         "5. Risk Fusion & Verdict Generation: All signal weights are aggregated, normalized to a 0–100 scale, and matched against verified risk tiers."
     )
 
@@ -832,16 +832,16 @@ def build_document():
 
     doc.add_paragraph().paragraph_format.space_after = Pt(6)
 
-    add_body_p(doc, "Detection benchmark (fixed values from /metrics/benchmark)", bold_prefix="Table 6.3.2: ")
+    add_body_p(doc, "Link model scores (measured by train_url_model.py)", bold_prefix="Table 6.3.2: ")
     bm_hdr = ["Metric Name", "Benchmark Value", "Description"]
     bm_data = [
-        ["new_domain_accuracy", "94.8%", "Intrinsic ML classification accuracy on newly registered domains"],
-        ["blocklist_accuracy", "41.2%", "Traditional static blocklist-only baseline accuracy"],
-        ["detection_lift", "+53.6%", "Empirical detection improvement over static blocklists"],
-        ["precision", "0.93", "Empirical precision on zero-day domain dataset"],
-        ["recall", "0.96", "Empirical recall / true positive identification rate"],
-        ["f1_score", "0.94", "Empirical F1 score across test corpus"],
-        ["domains_evaluated", "500", "Total newly registered domain samples evaluated"]
+        ["accuracy", "90.4%", "Accuracy on test links kept out of training"],
+        ["unseen_websites", "85.8%", "Accuracy on websites never seen in training"],
+        ["baseline", "83.3%", "Logistic Regression on the same links"],
+        ["precision", "0.897", "Share of flagged links that are phishing"],
+        ["recall", "0.914", "Share of phishing links that are caught"],
+        ["f1_score", "0.905", "Balance of precision and recall"],
+        ["test_samples", "3,772", "Real links in the test"]
     ]
     t_bm = doc.add_table(rows=1, cols=3)
     format_data_table(t_bm, bm_hdr, bm_data, [1.8, 1.4, 3.0], header_bg="800000")
@@ -1006,7 +1006,7 @@ def build_document():
         is_second_on_page=False)
     add_screenshot_block(doc, "7.2.12", "Machine Learning Benchmark Evaluation",
         "fig_7_2_client_ml_benchmarks.png", "http://localhost:5200/benchmarks",
-        "Performance benchmarks contrasting XGBoost zero-day accuracy (94.8%) against traditional static blocklists (41.2%).",
+        "Measured scores of the XGBoost link model: 90.4% on test links and 85.8% on websites it had never seen.",
         is_second_on_page=True)
     doc.add_page_break()
 

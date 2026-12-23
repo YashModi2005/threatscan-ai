@@ -197,8 +197,7 @@ with pd.ExcelWriter(excel_out, engine="openpyxl") as writer:
         ("Phishing / Malicious Links", f"{(df_urls['Label'] == 'Phishing (Malicious)').sum():,} links (PhishTank, MillerSmiles, OpenPhish)"),
         ("Legitimate / Safe Links", f"{(df_urls['Label'] == 'Legitimate (Safe)').sum():,} links (Alexa Top 100K, Verified Portals)"),
         ("Target Sectors", "Banking, UPI, E-Commerce, Webmail/SSO, Telecom, Utilities"),
-        ("Machine Learning Task", "Binary URL Phishing Classification (XGBoost)"),
-        ("Empirical Model Accuracy", "93.08%")
+        ("Machine Learning Task", "Binary URL Phishing Classification (XGBoost)")
     ]
     pd.DataFrame(summary_data, columns=["Parameter", "Value"]).to_excel(writer, sheet_name="URL_Dataset_Overview", index=False)
     df_urls.to_excel(writer, sheet_name="All_3000_URL_Links", index=False)

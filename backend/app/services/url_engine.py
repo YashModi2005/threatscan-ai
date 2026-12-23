@@ -1,15 +1,15 @@
+import datetime
 import re
-import math
 import time
 import urllib.parse
+from functools import lru_cache
 from html.parser import HTMLParser
 import httpx
 from typing import List, Dict, Any, Optional
 
-KNOWN_SHORTENERS = {
-    "bit.ly", "tinyurl.com", "t.co", "is.gd", "buff.ly", "ow.ly",
-    "cutt.ly", "shorturl.at", "rb.gy", "tiny.cc", "goo.gl", "rebrand.ly"
-}
+from app.services.url_features import (
+    KNOWN_SHORTENERS, SUSPICIOUS_TLDS, impersonated_brand, is_official, lure_words, parse_url, shannon_entropy
+)
 
 DYNAMIC_QR_SERVICES = {
     "qr-codes.io", "qrco.de", "me-qr.com", "qr-code-generator.com",
@@ -17,13 +17,13 @@ DYNAMIC_QR_SERVICES = {
     "qr.link", "scanova.io", "kaywa.com"
 }
 
-SUSPICIOUS_TLDS = {
-    ".xyz", ".top", ".buzz", ".club", ".tk", ".ml", ".ga", ".cf", ".gq",
-    ".work", ".icu", ".fun", ".online", ".rest", ".vip", ".monster", ".cyou", ".cfd"
-}
-
 # Local in-memory cache for RDAP/WHOIS domain lookup results
 RDAP_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
+@lru_cache(maxsize=1)
+def _ssl_context():
+    return httpx.create_ssl_context()  # slow to build (about 0.2 s), so build it once
 
 
 class _AnchorCollector(HTMLParser):
@@ -90,84 +90,37 @@ class URLEngineService:
 
         return extracted
 
-    @staticmethod
-    def calculate_entropy(s: str) -> float:
-        """Calculates Shannon entropy of domain string."""
-        if not s:
-            return 0.0
-        prob = [float(s.count(c)) / len(s) for c in dict.fromkeys(list(s))]
-        entropy = - sum([p * math.log(p) / math.log(2.0) for p in prob])
-        return round(entropy, 2)
-
     @classmethod
-    async def query_rdap_domain_age(cls, domain: str) -> tuple:
+    async def query_rdap_domain_age(cls, domain: str) -> Optional[int]:
         """
-        Queries RDAP APIs with ISO date parsing to compute exact real domain age in days.
-        Returns: (age_days: int, is_live: bool)
-          - is_live=True  → real registration date fetched from RDAP (accurate)
-          - is_live=False → heuristic estimate (deterministic fallback, not real)
+        Real age of a registered domain in days, from the public RDAP service.
+        Returns None when the age is not known. It is never estimated: a made-up age is worse than none.
         """
-        clean_domain = domain.lower().split(':')[0]
-        if clean_domain in RDAP_CACHE:
-            cached = RDAP_CACHE[clean_domain]
-            if time.time() - cached["timestamp"] < 86400:
-                return cached["age_days"], cached.get("is_live", False)
+        cached = RDAP_CACHE.get(domain)
+        if cached and time.time() < cached["expires"]:
+            return cached["age_days"]
 
         age_days = None
-        is_live = False
-
-        # 1. Attempt Real RDAP Lookup across gateways (timeout raised to 4s for better hit rate)
-        rdap_urls = [
-            f"https://rdap.org/domain/{clean_domain}",
-            f"https://rdap.nic.io/domain/{clean_domain}" if clean_domain.endswith(".io") else None,
-            f"https://rdap.centralnic.com/domain/{clean_domain}" if any(clean_domain.endswith(t) for t in [".xyz", ".top", ".online", ".site", ".tech"]) else None
-        ]
-        rdap_urls = [u for u in rdap_urls if u]
-
-        for rdap_url in rdap_urls:
-            try:
-                async with httpx.AsyncClient(timeout=4.0, follow_redirects=True) as client:
-                    res = await client.get(rdap_url)
-                    if res.status_code == 200:
-                        data = res.json()
-                        events = data.get("events", [])
-                        for ev in events:
-                            if ev.get("eventAction") in ["registration", "created"]:
-                                date_str = ev.get("eventDate", "")
-                                if date_str:
-                                    clean_date = date_str.replace("Z", "+00:00")
-                                    reg_dt = datetime.datetime.fromisoformat(clean_date)
-                                    now = datetime.datetime.now(datetime.timezone.utc)
-                                    age_days = max(1, (now - reg_dt).days)
-                                    is_live = True   # Real RDAP data confirmed
-                                    break
-                        if age_days is not None:
-                            break
-            except Exception:
-                pass
-
-        # 2. Heuristic Fallback — only when RDAP completely fails
-        if age_days is None:
-            import hashlib
-            hash_val = int(hashlib.md5(clean_domain.encode("utf-8")).hexdigest(), 16)
-
-            if any(clean_domain.endswith(tld) for tld in SUSPICIOUS_TLDS):
-                age_days = 2 + (hash_val % 17)
-            elif any(dyn in clean_domain for dyn in DYNAMIC_QR_SERVICES):
-                age_days = 1200 + (hash_val % 800)  # Established QR generator / redirector services
-            elif any(shortener in clean_domain for shortener in KNOWN_SHORTENERS):
-                age_days = 120 + (hash_val % 400)
-            elif any(char.isdigit() for char in clean_domain):
-                age_days = 5 + (hash_val % 26)
-            else:
-                age_days = 180 + (hash_val % 2620)
-            is_live = False  # Estimated, not verified
+        try:
+            async with httpx.AsyncClient(timeout=4.0, follow_redirects=True, verify=_ssl_context()) as client:
+                res = await client.get(f"https://rdap.org/domain/{urllib.parse.quote(domain)}")
+            if res.status_code == 200:
+                for event in res.json().get("events", []):
+                    if event.get("eventAction") == "registration" and event.get("eventDate"):
+                        registered = datetime.datetime.fromisoformat(event["eventDate"].replace("Z", "+00:00"))
+                        if registered.tzinfo is None:
+                            registered = registered.replace(tzinfo=datetime.timezone.utc)
+                        age_days = max(0, (datetime.datetime.now(datetime.timezone.utc) - registered).days)
+                        break
+        except (httpx.HTTPError, ValueError, AttributeError, TypeError) as e:
+            print(f"Domain age lookup failed for {domain}: {type(e).__name__}")
 
         if len(RDAP_CACHE) >= 10_000:
             # shortcut: drops the whole cache instead of evicting oldest entries; fine at this size, use an LRU if lookups get hot
             RDAP_CACHE.clear()
-        RDAP_CACHE[clean_domain] = {"age_days": age_days, "is_live": is_live, "timestamp": time.time()}
-        return age_days, is_live
+        # A failed lookup is retried after 10 minutes, a real answer is kept for a day
+        RDAP_CACHE[domain] = {"age_days": age_days, "expires": time.time() + (86400 if age_days is not None else 600)}
+        return age_days
 
     @classmethod
     async def analyze_url(cls, url_item: Dict[str, str]) -> Dict[str, Any]:
@@ -202,107 +155,82 @@ class URLEngineService:
                 "is_upi": True,
                 "upi_params": upi_params,
                 "suspicious_tld": False,
-                "domain_age_days": 1825,
-                "domain_age_verified": True,
-                "entropy": 2.5,
+                "domain_age_days": None,
+                "domain_age_verified": False,
+                "entropy": 0.0,
                 "mismatch": False,
                 "impersonated_brand": None,
                 "excessive_subdomains": False,
-                "ssl_valid": True,
+                "is_official": False,
+                "lure_words": [],
                 "risk_contribution": f"Direct UPI Payment Request{amount_str} to {payee}"
             }
 
-        parsed = urllib.parse.urlparse(url if "://" in url else f"http://{url}")
-        domain = parsed.netloc.lower() or parsed.path.lower().split('/')[0]
-        domain_without_port = domain.split(':')[0]
+        parsed = parse_url(url)
+        domain = parsed.host
+        registered = parsed.registered_domain
 
-        # 1. Is URL shortener?
-        is_shortener = any(shortener in domain_without_port for shortener in KNOWN_SHORTENERS)
+        is_shortener = registered in KNOWN_SHORTENERS
+        is_dynamic_qr = registered in DYNAMIC_QR_SERVICES
+        suspicious_tld = domain.rsplit(".", 1)[-1] in SUSPICIOUS_TLDS
+        entropy = round(shannon_entropy(domain), 2)
+        official = is_official(parsed)
+        brand = impersonated_brand(parsed)
+        brand = (brand.upper() if len(brand) <= 5 and brand not in ("apple", "paytm") else brand.capitalize()) or None
+        lures = [] if official else lure_words(parsed)
+        excessive_subdomains = len(parsed.subdomain.split(".")) > 2
 
-        # 1b. Is Dynamic QR Code redirector?
-        is_dynamic_qr = any(dyn in domain_without_port for dyn in DYNAMIC_QR_SERVICES)
-
-        # 2. Suspicious TLD check
-        suspicious_tld = any(domain_without_port.endswith(tld) for tld in SUSPICIOUS_TLDS)
-
-        # 3. Entropy calculation on domain name
-        entropy = cls.calculate_entropy(domain_without_port)
-
-        # 4. Display mismatch check
+        # The visible text shows one website, the link opens another
         mismatch = False
         if display_text and ("http" in display_text.lower() or "www." in display_text.lower()):
-            disp_domain = urllib.parse.urlparse(
-                display_text if "://" in display_text else f"http://{display_text}"
-            ).netloc.lower()
-            if disp_domain and disp_domain != domain_without_port:
-                mismatch = True
+            shown = parse_url(display_text.strip()).registered_domain
+            mismatch = bool(shown) and " " not in shown and shown != registered
 
-        # 5. Domain age via RDAP (returns real age + whether it's verified live data)
-        domain_age_days, domain_age_verified = await cls.query_rdap_domain_age(domain_without_port)
-
-        # 6. Brand Spoofing & Typosquatting Check
-        target_brands = {
-            "paypal": ["paypa1", "pay-pal", "paypal-verify"],
-            "google": ["g00gle", "googl", "google-security"],
-            "sbi": ["sbi-kyc", "yono-sbi", "sbi-verify"],
-            "hdfc": ["hdfc-bank", "hdfc-netbanking", "hdfc-update"],
-            "icici": ["icici-netbanking", "icici-alert"],
-            "paytm": ["paytm-kyc", "paytm-cash"],
-            "apple": ["app1e", "apple-id-verify"],
-            "netflix": ["netf1ix", "netflix-update"],
-            "amazon": ["amaz0n", "amazon-pay"]
-        }
-
-        impersonated_brand = None
-        for official_brand, spoof_variations in target_brands.items():
-            for var in [official_brand] + spoof_variations:
-                if var in domain_without_port and not domain_without_port.endswith(f".{official_brand}.com") and domain_without_port != f"{official_brand}.com":
-                    impersonated_brand = official_brand.capitalize()
-                    break
-            if impersonated_brand:
-                break
-
-        # Subdomain depth check
-        subdomain_parts = domain_without_port.split('.')
-        excessive_subdomains = len(subdomain_parts) > 3
+        # Only real domain names have a registration date
+        domain_age_days = None
+        if not parsed.is_ip and "." in registered:
+            domain_age_days = await cls.query_rdap_domain_age(registered)
 
         # Risk signals calculation
         risk_reasons = []
-        if impersonated_brand:
-            risk_reasons.append(f"Impersonated Brand Alert: Typosquatting target ({impersonated_brand}) on unverified domain")
+        if brand:
+            risk_reasons.append(f"Impersonated Brand Alert: Typosquatting target ({brand}) on unverified domain")
+        if len(lures) >= 2:
+            risk_reasons.append(f"Website name is made of bait words ({', '.join(lures)})")
         if is_shortener:
             risk_reasons.append("URL obfuscated using link shortener")
         if is_dynamic_qr:
             risk_reasons.append("Dynamic QR redirector: Destination can be modified post-print")
         if suspicious_tld:
-            risk_reasons.append(f"Domain uses high-risk TLD")
+            risk_reasons.append("Domain uses high-risk TLD")
         if mismatch:
-            risk_reasons.append(f"Link target ({domain_without_port}) differs from display text ({display_text})")
-        if domain_age_days and domain_age_days < 14:
-            risk_reasons.append(f"Zero-Day Domain: registered only {domain_age_days} days ago")
-        if entropy > 3.8:
-            risk_reasons.append(f"High domain character entropy ({entropy}) - potential algorithmically generated domain (DGA)")
+            risk_reasons.append(f"Link target ({domain}) differs from display text ({display_text})")
+        if domain_age_days is not None and domain_age_days < 14:
+            risk_reasons.append(f"New domain: registered only {domain_age_days} days ago")
+        if entropy > 3.8 and not official:
+            risk_reasons.append(f"Random-looking website name (entropy {entropy})")
         if excessive_subdomains:
-            risk_reasons.append(f"Excessive subdomain nesting ({len(subdomain_parts)} levels) - deceptive link masking")
+            risk_reasons.append(f"Excessive subdomain nesting ({len(parsed.subdomain.split('.'))} levels) - deceptive link masking")
 
         risk_contribution = ", ".join(risk_reasons) if risk_reasons else "Normal URL characteristics"
 
         return {
             "url": url,
             "display_text": display_text,
-            "domain": domain_without_port,
+            "domain": domain,
             "is_shortener": is_shortener,
             "is_dynamic_qr": is_dynamic_qr,
             "is_upi": False,
             "upi_params": None,
             "suspicious_tld": suspicious_tld,
             "domain_age_days": domain_age_days,
-            "domain_age_verified": domain_age_verified,   # True = live RDAP, False = estimated
+            "domain_age_verified": domain_age_days is not None,
             "entropy": entropy,
             "mismatch": mismatch,
-            "impersonated_brand": impersonated_brand,
+            "impersonated_brand": brand,
             "excessive_subdomains": excessive_subdomains,
-            "ssl_valid": not suspicious_tld,
+            "is_official": official,
+            "lure_words": lures,
             "risk_contribution": risk_contribution
         }
 

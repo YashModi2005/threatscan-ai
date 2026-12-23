@@ -214,7 +214,7 @@ def generate_state_chart_image():
         (500, 480, "1. Message Text Intent Classification", "Evaluates scam keywords & urgency patterns across English, Hindi, and Gujarati"),
         (500, 535, "2. URL Structure & Domain Age Forensics", "Extracts links, queries live RDAP/WHOIS for domain age (<14 days), checks entropy & typosquatting"),
         (500, 590, "3. QR Matrix Decoding & Email Authentication", "Decodes hidden QR link destinations via OpenCV/pyzbar; inspects SPF/DMARC email headers"),
-        (500, 645, "4. Machine Learning Structural Probability", "Evaluates 12 intrinsic domain & link features using trained classifier (93.1% benchmark)"),
+        (500, 645, "4. Machine Learning Structural Probability", "Evaluates 35 link features using trained classifier (90.4% test)"),
         (500, 700, "5. Multi-Signal Score Fusion & Risk Factors", "Weighs all signals into a normalized 0–100 score and calculates plain-language risk factors")
     ]
 

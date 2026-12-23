@@ -808,7 +808,7 @@ def generate_activity_swimlane_png():
     draw_node(865, 555, 280, 34, "Domain Age (RDAP) & Link Forensics\n(Checks <14d domains, entropy, typosquatting)", shape="roundrect", border_c="#16a34a")
     draw_geom_arrow(ax, 865, 572, 865, 600)
 
-    draw_node(865, 620, 280, 34, "Trained XGBoost ML Inference\n(12 Structural Domain Features — 93.1% Acc)", shape="roundrect", border_c="#16a34a")
+    draw_node(865, 620, 280, 34, "Trained XGBoost ML Inference\n(35 URL Features — 90.4% Test Acc)", shape="roundrect", border_c="#16a34a")
     draw_geom_arrow(ax, 865, 637, 865, 665)
 
     draw_node(865, 685, 280, 34, "Multi-Signal Risk Fusion Engine\n(Fuses Text, Headers, Domain & ML into 0-100)", shape="roundrect", border_c="#16a34a")
@@ -923,7 +923,7 @@ def generate_state_chart_png():
         (950, 180, "1. Channel Parsing & QR Matrix Decoding (OpenCV)"),
         (950, 235, "2. Multilingual Text Intent Classification (14 Scam Categories)"),
         (950, 290, "3. Domain Creation Age (RDAP) & Character Randomness (Entropy)"),
-        (950, 345, "4. Machine Learning Risk Probability (XGBoost — 93.1% Acc)"),
+        (950, 345, "4. Machine Learning Risk Probability (XGBoost — 90.4% Test Acc)"),
         (950, 400, "5. Composite 0-100 Score & Plain-Language Clues Generation")
     ]
     for sx, sy, stext in sub_states:

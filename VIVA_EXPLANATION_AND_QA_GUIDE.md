@@ -105,14 +105,13 @@
 
 ### A. Shannon Character Entropy ($H$)
 $$\text{Entropy } H = - \sum_{i=1}^{n} P(c_i) \cdot \log_2(P(c_i))$$
-* **Normal Domain**: `google.com` $\rightarrow$ Entropy $\approx 2.45$ (Low randomness).
-* **Phishing/DGA Domain**: `x89z-secure-sbi-login8821.xyz` $\rightarrow$ Entropy $\approx 4.12$ ($>3.80$ threshold).
-* High entropy indicates algorithmically generated domains (DGA) or obfuscated phishing links!
+* **Normal Domain**: `google.com` $\rightarrow$ Entropy $\approx 2.65$ (Low randomness).
+* **Suspicious Domain**: `x89z-secure-sbi-login8821.xyz` $\rightarrow$ Entropy $\approx 4.19$ ($>3.80$ threshold).
+* High entropy is a weak clue on its own (+5 points): long honest names can score high too. It is mainly one of the 35 inputs of the link model.
 
 ### B. RDAP / WHOIS Domain Registration Age
-* Queries authoritative RDAP registries to determine the domain age in days.
-* **Domain Age $< 14$ Days**: **+35.0 Critical Zero-Day Penalty**.
-* **Domain Age $< 30$ Days**: **+20.0 High Risk Penalty**.
+* Asks the public RDAP service when the domain was registered. If there is no answer, the app shows "Unknown". It never guesses an age.
+* **Domain Age $< 14$ Days**: **+35.0 points**.
 * **Suspicious TLDs**: Flags high-abuse TLDs (`.xyz`, `.top`, `.icu`, `.cfd`, `.buzz`).
 * **URL Shorteners**: Flags obfuscators (`bit.ly`, `tinyurl.com`, `t.co`).
 
@@ -123,21 +122,32 @@ $$\text{Entropy } H = - \sum_{i=1}^{n} P(c_i) \cdot \log_2(P(c_i))$$
 * **File**: `backend/app/services/ml_fusion.py`
 
 ### The Mathematical Fusion Formula:
-$$\text{Total Score} = \min(100, \text{NLP\_Intent} + \text{Header\_Points} + \text{ZeroDay\_Points} + \text{Channel\_Points} + \text{Combo\_Penalty})$$
+$$\text{Total Score} = \min(100, \text{Message} + \text{Email\_Sender} + \text{Links} + \text{Channel} + \text{Combination} + \text{Link\_Model})$$
+
+Points are added up, then kept between 5 and 100:
+  1. Message: up to 90 points, from what the message asks for (a code, a payment, an app install) and the pressure in it.
+  2. Email sender: +25 for each serious problem (SPF or DMARC failed, replies going to another domain), at most 50.
+  3. Links: fake brand +35, name made of bait words +40, risky ending such as .xyz +20, hidden real address +30, shortener +15, website under 14 days old +35, APK file +20.
+  4. Suspicious message together with a link to an unknown website: +15 or +25.
+  5. The XGBoost link model: +31 to +45 when it is at least 65% sure the link is phishing, otherwise at most -5.
+  The levels are: Low ($< 35$), Medium ($35–64$), High ($65–84$), and Critical ($\ge 85$).
 
 | Risk Tier | Score Range | Meaning & Action |
 | :--- | :--- | :--- |
-| 🔴 **CRITICAL** | **$80.0 - 100.0$** | Active high-confidence attack (Zero-Day link + KYC/OTP theft). Block immediately. |
-| 🟠 **HIGH** | **$60.0 - 79.9$** | Strong phishing indicators (Suspicious TLD / Header spoofing). Do not click. |
-| 🟡 **MEDIUM** | **$35.0 - 59.9$** | Unverified sender / moderate urgency. Verify independently. |
+| 🔴 **CRITICAL** | **$85.0 - 100.0$** | Active high-confidence attack (Zero-Day link + KYC/OTP theft). Block immediately. |
+| 🟠 **HIGH** | **$65.0 - 84.9$** | Strong phishing indicators (Suspicious TLD / Header spoofing). Do not click. |
+| 🟡 **MEDIUM** | **$35.0 - 64.9$** | Unverified sender / moderate urgency. Verify independently. |
 | 🟢 **LOW / SAFE** | **$0.0 - 34.9$** | Normal communication, authenticated domain, low entropy. |
 
 ### What is SHAP (Explainable AI - XAI)?
-Black-box AI is dangerous in cybersecurity. **SHAP (SHapley Additive exPlanations)** calculates the exact quantitative contribution of each feature:
+**SHAP (SHapley Additive exPlanations)** measures how much each input pushed a model's answer up or down. We use it for the link model: the app names the clues that counted most for that link.
+
+The points shown next to the other findings are fixed rules, not SHAP values. For example:
 * `+35.0` points $\rightarrow$ *Newly registered zero-day domain (under 14 days old)*
 * `+30.0` points $\rightarrow$ *Hyperlink display mismatch (Text says 'paypal.com' but points to 'evil-login.xyz')*
-* `+25.0` points $\rightarrow$ *Strong scam intent detected: 'OTP / KYC Theft Attempt'*
-* `-20.0` points $\rightarrow$ *Verified SPF/DKIM authentication pass from legitimate server*
+* `+35.0` points $\rightarrow$ *A brand name on a website the brand does not own*
+* `+25.0` points $\rightarrow$ *SPF check failed*
+* An SPF or DMARC pass removes no points: a scammer's own domain can pass both.
 
 ---
 
@@ -160,13 +170,13 @@ Black-box AI is dangerous in cybersecurity. **SHAP (SHapley Additive exPlanation
 ## 💡 7. Top 15 Viva Questions & Direct Answers
 
 ### Q1: What makes ThreatScan AI different from standard antivirus or spam filters?
-> **Answer**: Standard tools rely on static blocklists and signature databases, which fail against zero-day phishing links created just hours ago. ThreatScan AI analyzes **intrinsic features**—Shannon character entropy, RDAP registration age, multilingual intent (Hindi/Gujarati/Hinglish), and MIME header spoofing—achieving **94.8% zero-day detection accuracy**.
+> **Answer**: Standard tools rely on static blocklists and signature databases, which fail against zero-day phishing links created just hours ago. ThreatScan AI analyzes **intrinsic features**—Shannon character entropy, RDAP registration age, multilingual intent (Hindi/Gujarati/Hinglish), and email header checks. The link model scores **90.4%** on 3,772 test links kept out of training, and **85.8%** on websites it has never seen. The second number is the fairer one for new scam sites.
 
 ### Q2: What is "Quishing" and how does your project detect it?
-> **Answer**: Quishing is QR-code phishing, where malicious links are embedded in QR images to bypass traditional text-based email filters. We use OpenCV image binarization and PyZbar to decode the matrix, extract the target URL, and inspect it through our zero-day entropy engine.
+> **Answer**: Quishing is QR-code phishing, where malicious links are embedded in QR images to bypass traditional text-based email filters. We use OpenCV image binarization and PyZbar to decode the matrix, extract the target URL, and check it with our link rules and the XGBoost link model.
 
 ### Q3: How do you calculate Shannon Character Entropy?
-> **Answer**: Shannon entropy measures the unpredictability or randomness of characters in a domain name. High entropy ($>3.80$) indicates algorithmic domain generation (DGA) or randomized scam domains.
+> **Answer**: Shannon entropy measures the unpredictability or randomness of characters in a domain name. High entropy ($>3.80$) can mean a computer-generated name. It is only one small clue, because long honest names can score high too.
 
 ### Q4: Why did you choose FastAPI for the backend instead of Flask or Django?
 > **Answer**: FastAPI is built on ASGI (`Starlette` and `Uvicorn`), providing native `async/await` asynchronous concurrency. This allows our backend to execute network RDAP queries, QR image decoding, and ML risk fusion concurrently with ultra-low latency ($<120$ms).
@@ -175,10 +185,10 @@ Black-box AI is dangerous in cybersecurity. **SHAP (SHapley Additive exPlanation
 > **Answer**: When a user registers or logs in, the backend creates a cryptographically secure 6-digit OTP stored in memory with a 5-minute epoch timestamp. It sends the OTP via Gmail SMTP TLS on port 587. Upon verification, the user receives a signed JWT access token (`HS256`).
 
 ### Q6: How does the Multilingual NLP classifier handle Hinglish and Gujarati?
-> **Answer**: We implemented Unicode character range matchers (`[\u0A80-\u0AFF]` for Gujarati and `[\u0900-\u097F]` for Hindi) combined with phonetic dictionaries for Hinglish scam tokens like *"Pancard block ho gaya"* and *"Bijli line kat jayegi"*.
+> **Answer**: Unicode ranges tell us the script (`[\u0A80-\u0AFF]` for Gujarati, `[\u0900-\u097F]` for Hindi). Then rules in `message_signals.py` look for what the message asks for, such as *"OTP bhejo"* or *"bijli kat jayega"*, in all four languages. It is a rule-based classifier, not a trained language model.
 
 ### Q7: What is SHAP and why is it important in cybersecurity?
-> **Answer**: SHAP provides explainability (XAI). In legal and enterprise cybersecurity, security analysts cannot trust a black-box AI without knowing *why* an email was blocked. SHAP outputs exact mathematical weights for every contributing feature.
+> **Answer**: SHAP shows how much each input pushed a model's answer up or down. We use it to explain the XGBoost link model, for example "words such as login or verify". The other findings are rules with fixed points, so they explain themselves.
 
 ### Q8: What database is used in ThreatScan AI?
 > **Answer**: We use **SQLite** with asynchronous SQLAlchemy (`aiosqlite`). It persists records into the `users` table and `scans` table (storing JSON fields for link analysis, header forensic metadata, and SHAP weights).
@@ -215,5 +225,5 @@ Black-box AI is dangerous in cybersecurity. **SHAP (SHapley Additive exPlanation
 
 ## 🎯 Final Tips for Tomorrow's Viva
 1. **Be Confident**: You built an impressive, production-grade system with cutting-edge capabilities.
-2. **Highlight the Zero-Day & Multilingual USP**: Emphasize that static blocklists miss zero-day scams, but your Shannon entropy + RDAP age + Gujarati/Hindi NLP catches them.
+2. **Highlight the Zero-Day & Multilingual USP**: Emphasize that static blocklists miss zero-day scams, while your link model, real domain age and Gujarati/Hindi message rules can catch many of them. Do not claim it catches all: the link model misses about 1 in 7 phishing links on new websites.
 3. **Show the 10-Page PDF**: Reference the `ThreatScan_AI_UML_Diagrams_and_Data_Dictionary.pdf` to show complete academic UML design rigour!

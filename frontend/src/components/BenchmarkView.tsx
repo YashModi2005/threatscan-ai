@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Activity, Award, Crosshair, Database, Gauge, RefreshCw, Scale, Target, Zap } from 'lucide-react';
+import { Activity, Award, Crosshair, Gauge, Globe, RefreshCw, Scale, Target } from 'lucide-react';
 import type { BenchmarkMetrics } from '../types/scan';
 import { api } from '../services/api';
 import { errorMessage } from '../lib/ui';
@@ -69,25 +69,32 @@ export const BenchmarkView: React.FC = () => {
       eyebrow="Model evaluation"
       icon={Activity}
       title="ML benchmarks"
-      description="How the ThreatScan detection engine performs on newly registered (zero-day) attack domains, compared with a static blocklist baseline."
+      description="How well the link model tells phishing links from safe ones, measured on real links that were kept out of training."
       actions={<Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={load}>Refresh</Button>}
     />
   );
 
-  if (!metrics) {
+  if (!metrics?.available) {
     return (
       <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
         {header}
-        {error ? <Alert title="Couldn't load benchmark metrics" action={<Button size="sm" variant="secondary" onClick={load}>Retry</Button>}>{error}</Alert> : <div className="panel"><LoadingState label="Loading evaluation results…" /></div>}
+        {metrics && !error ? <Alert title="Model not loaded">Run ml_training/train_url_model.py to train it. Until then scans use the rules only.</Alert> : error ? <Alert title="Couldn't load benchmark metrics" action={<Button size="sm" variant="secondary" onClick={load}>Retry</Button>}>{error}</Alert> : <div className="panel"><LoadingState label="Loading evaluation results…" /></div>}
       </motion.div>
     );
   }
 
+  const pct = (v: number) => +(v * 100).toFixed(1);
   const comparison = [
-    { name: 'ThreatScan ML', value: metrics.zero_day_ml_accuracy, color: '#34D399' },
-    { name: 'Static blocklist', value: metrics.blocklist_baseline_accuracy, color: '#64748B' },
+    { name: 'ThreatScan (XGBoost)', value: pct(metrics.accuracy), color: '#34D399' },
+    { name: 'Simple model', value: pct(metrics.baseline_logistic_regression.accuracy), color: '#64748B' },
   ];
-  const caughtPer100 = Math.round(metrics.recall * 100);
+  const [[safeKept, safeFlagged], [missed, caught]] = metrics.confusion_matrix;
+  const outcomes = [
+    { label: 'Phishing links caught', value: caught, good: true },
+    { label: 'Phishing links missed', value: missed, good: false },
+    { label: 'Safe links passed', value: safeKept, good: true },
+    { label: 'Safe links wrongly flagged', value: safeFlagged, good: false },
+  ];
 
   return (
     <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
@@ -101,27 +108,21 @@ export const BenchmarkView: React.FC = () => {
             <div className="flex items-center gap-3">
               <IconTile icon={Award} tone="emerald" />
               <div>
-                <p className="text-sm font-semibold">Zero-day detection</p>
-                <p className="text-xs text-slate-500">{metrics.total_zero_day_domains_evaluated.toLocaleString()} labelled domains evaluated</p>
+                <p className="text-sm font-semibold">Phishing link detection</p>
+                <p className="text-xs text-slate-500">{metrics.test_samples.toLocaleString()} real links tested</p>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-6">
               <div>
-                <p className="text-4xl font-semibold text-emerald-300 sm:text-5xl"><AnimatedNumber value={metrics.zero_day_ml_accuracy} decimals={1} suffix="%" /></p>
-                <p className="mt-1 flex items-center gap-1.5 text-[13px] text-slate-400"><Gauge className="size-3.5" /> ML accuracy</p>
+                <p className="text-4xl font-semibold text-emerald-300 sm:text-5xl"><AnimatedNumber value={metrics.accuracy * 100} decimals={1} suffix="%" /></p>
+                <p className="mt-1 flex items-center gap-1.5 text-[13px] text-slate-400"><Gauge className="size-3.5" /> Accuracy on test links</p>
               </div>
               <div>
-                <p className="text-4xl font-semibold text-slate-400 sm:text-5xl"><AnimatedNumber value={metrics.blocklist_baseline_accuracy} decimals={1} suffix="%" /></p>
-                <p className="mt-1 flex items-center gap-1.5 text-[13px] text-slate-400"><Database className="size-3.5" /> Blocklist baseline</p>
+                <p className="text-4xl font-semibold text-sky-300 sm:text-5xl"><AnimatedNumber value={metrics.unseen_websites.accuracy * 100} decimals={1} suffix="%" /></p>
+                <p className="mt-1 flex items-center gap-1.5 text-[13px] text-slate-400"><Globe className="size-3.5" /> On websites it never saw</p>
               </div>
             </div>
-            <div className="inline-flex items-center gap-3 rounded-xl border border-sky-400/30 bg-sky-400/10 px-4 py-3">
-              <Zap className="size-5 text-sky-300" />
-              <div>
-                <p className="text-xl font-semibold text-sky-200"><AnimatedNumber value={metrics.zero_day_detection_lift} decimals={1} prefix="+" suffix=" pts" /></p>
-                <p className="text-xs text-slate-400">Detection improvement over blocklist</p>
-              </div>
-            </div>
+            <p className="text-[13px] leading-relaxed text-slate-400">The second number is the fairer guide to real use, because scammers keep making new websites.</p>
           </div>
 
           <div className="h-56">
@@ -129,7 +130,7 @@ export const BenchmarkView: React.FC = () => {
               <BarChart data={comparison} layout="vertical" margin={{ top: 0, right: 48, left: 8, bottom: 0 }}>
                 <CartesianGrid {...chartGrid} horizontal={false} vertical />
                 <XAxis type="number" domain={[0, 100]} {...chartAxis} tickFormatter={(v) => `${v}%`} />
-                <YAxis type="category" dataKey="name" {...chartAxis} width={110} tick={{ fill: '#CBD5E1', fontSize: 12 }} />
+                <YAxis type="category" dataKey="name" {...chartAxis} width={150} tick={{ fill: '#CBD5E1', fontSize: 12 }} />
                 <Tooltip content={<ChartTooltip unit="%" />} cursor={{ fill: 'rgba(148,163,184,0.06)' }} />
                 <Bar dataKey="value" name="Accuracy" radius={[0, 8, 8, 0]} barSize={34} animationDuration={1100}>
                   {comparison.map((c) => <Cell key={c.name} fill={c.color} />)}
@@ -143,39 +144,19 @@ export const BenchmarkView: React.FC = () => {
 
       {/* Classification metrics */}
       <motion.div variants={stagger} className="grid gap-4 md:grid-cols-3">
-        <ScoreCard label="Precision" value={metrics.precision * 100} icon={Crosshair} color="#38BDF8" caption="Share of flagged items that were genuinely malicious." />
-        <ScoreCard label="Recall" value={metrics.recall * 100} icon={Target} color="#A78BFA" caption={`Catches about ${caughtPer100} of every 100 zero-day attacks in the evaluation set.`} />
-        <ScoreCard label="F1 score" value={metrics.f1_score * 100} icon={Scale} color="#34D399" caption="Harmonic mean of precision and recall." />
+        <ScoreCard label="Precision" value={metrics.precision * 100} icon={Crosshair} color="#38BDF8" caption="Of the links it flags, the share that really are phishing." />
+        <ScoreCard label="Recall" value={metrics.recall * 100} icon={Target} color="#A78BFA" caption="Of all phishing links in the test, the share it catches." />
+        <ScoreCard label="F1 score" value={metrics.f1_score * 100} icon={Scale} color="#34D399" caption="One score that balances precision and recall." />
       </motion.div>
 
-      <ChartCard title="Metric overview" description="All evaluation metrics on a common 0–100 scale" icon={Activity}>
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={[
-                { name: 'Accuracy', value: metrics.zero_day_ml_accuracy },
-                { name: 'Precision', value: +(metrics.precision * 100).toFixed(1) },
-                { name: 'Recall', value: +(metrics.recall * 100).toFixed(1) },
-                { name: 'F1', value: +(metrics.f1_score * 100).toFixed(1) },
-                { name: 'Blocklist', value: metrics.blocklist_baseline_accuracy },
-              ]}
-              margin={{ top: 16, right: 8, left: -20, bottom: 0 }}
-            >
-              <defs>
-                <linearGradient id="bench-bar" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#38BDF8" />
-                  <stop offset="100%" stopColor="#2563EB" stopOpacity={0.6} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid {...chartGrid} />
-              <XAxis dataKey="name" {...chartAxis} />
-              <YAxis domain={[0, 100]} {...chartAxis} />
-              <Tooltip content={<ChartTooltip unit="%" />} cursor={{ fill: 'rgba(148,163,184,0.06)' }} />
-              <Bar dataKey="value" name="Score" radius={[8, 8, 0, 0]} maxBarSize={56}>
-                {['a', 'p', 'r', 'f', 'b'].map((k, i) => <Cell key={k} fill={i === 4 ? '#475569' : 'url(#bench-bar)'} />)}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+      <ChartCard title="What happened to each test link" description="Counts from the same test" icon={Activity}>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {outcomes.map((o) => (
+            <div key={o.label} className="rounded-xl border border-line bg-white/[0.02] p-4">
+              <p className={o.good ? 'text-2xl font-semibold text-emerald-300' : 'text-2xl font-semibold text-rose-300'}>{o.value.toLocaleString()}</p>
+              <p className="mt-1 text-[13px] text-slate-400">{o.label}</p>
+            </div>
+          ))}
         </div>
       </ChartCard>
     </motion.div>

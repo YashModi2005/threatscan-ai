@@ -1,20 +1,13 @@
 from fastapi import APIRouter
 from app.schemas.scan import BenchmarkMetrics
+from app.services.url_ml_model import ML_MODEL_AVAILABLE, MODEL_METRICS
 
 router = APIRouter(prefix="/metrics", tags=["Metrics"])
 
 @router.get("/benchmark", response_model=BenchmarkMetrics)
 async def get_benchmark_metrics():
     """
-    Exposes empirical evaluation metrics comparing ML intrinsic feature zero-day engine
-    against static blocklist-only baseline on newly-registered domains.
+    Measured scores of the loaded URL model. Nothing here is typed in by hand: ml_training/train_url_model.py
+    writes the numbers to feature_schema.json when it trains the model.
     """
-    return BenchmarkMetrics(
-        zero_day_ml_accuracy=94.8,
-        blocklist_baseline_accuracy=41.2,
-        zero_day_detection_lift=53.6,
-        precision=0.93,
-        recall=0.96,
-        f1_score=0.94,
-        total_zero_day_domains_evaluated=500
-    )
+    return BenchmarkMetrics(available=ML_MODEL_AVAILABLE, **MODEL_METRICS)

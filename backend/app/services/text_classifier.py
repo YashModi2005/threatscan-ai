@@ -1,12 +1,48 @@
 import re
-from typing import Dict, Any, Tuple
+from typing import Tuple
+
+from app.services.message_signals import read_signals
+
+
+def _mentions(keyword: str, text: str) -> bool:
+    """Whole words for Latin script ("otp" is not in "hotpot"); plain search for Hindi and Gujarati."""
+    if keyword.isascii():
+        return re.search(rf"(?<!\w){re.escape(keyword)}(?!\w)", text) is not None
+    return keyword in text
+
+
+# What the message is called when a request was found, most serious first
+_CATEGORY_BY_SIGNAL = [
+    ({"gift_card"}, "Fake Boss / Gift Card Scam"),
+    ({"police"}, "Fake Police / Legal Threat Scam"),
+    ({"remote_access"}, "Remote Access / Malicious App Scam"),
+    ({"install"}, "Remote Access / Malicious App Scam"),
+    ({"pay", "reward"}, "Lottery / Prize Scam"),
+    ({"reward", "enter_secret"}, "UPI Refund / PIN Theft Scam"),
+    ({"ask_secret"}, "OTP / KYC Theft Attempt"),
+    ({"enter_secret"}, "Password / PIN Theft Attempt"),
+    ({"pay", "parcel"}, "Courier / Delivery Scam"),
+    ({"pay", "secrecy"}, "Fake Boss / Payment Fraud"),
+    ({"pay", "new_contact"}, "Changed Number or Bank Details Scam"),
+    ({"threat", "verify"}, "Fake Bank Alert / Suspicious Activity"),
+    ({"pay", "authority"}, "Fake Boss / Payment Fraud"),
+    ({"job"}, "Fake Job Offer / Part-Time Scam"),
+    ({"reward"}, "Lottery / Prize Scam"),
+]
 
 class MultilingualTextClassifierService:
     # Key regex signatures for multilingual Indian scam phrasing
     HINDI_DEVANAGARI_REGEX = r'[\u0900-\u097F]'
     GUJARATI_REGEX = r'[\u0A80-\u0AFF]'
 
-    # Intent category keyword maps with rich Hinglish, Gujarati, and Hindi dictionaries
+    EVERYDAY_TOPICS = {
+        "Account Security Alert / Login Advisory", "Subscription / Billing Invoice Advisory",
+        "HR & Workplace Policy Notification", "Financial Statement & Bank Account Summary",
+        "Unverified Shared File / Document Request", "WhatsApp / SMS Group & Community Link",
+        "SMS Service & Delivery Tracking Update"
+    }
+
+    # Topic keywords with rich Hinglish, Gujarati, and Hindi dictionaries
     SCAM_PATTERNS = {
         "OTP / KYC Theft Attempt": {
             "keywords": [
@@ -14,7 +50,7 @@ class MultilingualTextClassifierService:
                 "otp", "share otp", "verification code", "verification otp", "security code",
                 "auth code", "one-time password", "email verification", "otp code", "6-digit",
                 "kyc update", "pan card update", "bank account suspend", "sim block",
-                "trai disconnect", "aadhare", "bank block", "verify now", "nong",
+                "trai disconnect", "aadhare", "bank block", "verify now",
                 "account block ho gaya", "turant verify karo", "pancard link", "kyc expire",
                 # Gujarati
                 "આધાર", "કેવાયસી", "ઓટીપી", "ઓળખ ચકાસો", "ચકાસો", "પાન કાર્ડ", "એકાઉન્ટ બ્લોક",
@@ -22,9 +58,7 @@ class MultilingualTextClassifierService:
                 # Hindi
                 "ओटीपी", "केवाईसी", "आधार", "पेन कार्ड", "खाता ब्लॉक", "खाता निलंबित", "निलंबित",
                 "पहचान सत्यापित", "सत्यापित करें", "तुरंत ब्लॉक"
-            ],
-            "base_probability": 0.95,
-            "language_hints": ["English", "Hinglish", "Gujarati", "Hindi"]
+            ]
         },
         "Fake Bank Alert / Suspicious Activity": {
             "keywords": [
@@ -41,9 +75,7 @@ class MultilingualTextClassifierService:
                 # Hindi
                 "असामान्य गतिविधि", "खाता निलंबित", "निलंबित", "पहचान सत्यापित",
                 "बैंक खाता", "स्थायी रूप से बंद", "प्रिय ग्राहक", "खाता अनधिकृत"
-            ],
-            "base_probability": 0.90,
-            "language_hints": ["English", "Hinglish", "Gujarati", "Hindi"]
+            ]
         },
         "Electricity Bill Scam": {
             "keywords": [
@@ -51,9 +83,7 @@ class MultilingualTextClassifierService:
                 "bijli", "line kat jayegi", "bill update", "officer number", "power cut",
                 "વીજળી", "લાઇટ બિલ", "વીજળી બિલ", "જોડાણ કાપી નાખવામાં આવશે",
                 "बिजली बिल", "लाइट बिल", "बिजली कनेक्शन कट जाएगा", "अधिकारी नंबर"
-            ],
-            "base_probability": 0.85,
-            "language_hints": ["Hinglish", "Hindi", "Gujarati"]
+            ]
         },
         "Lottery / Prize Scam": {
             "keywords": [
@@ -61,9 +91,7 @@ class MultilingualTextClassifierService:
                 "lucky draw", "whatapp lottery", "25 lakh", "lakh jeete", "win 10000",
                 "ઇનામ", "લોટરી", "જીત્યા", "૨૫ લાખ",
                 "इनाम", "लॉटरी", "25 लाख", "जीते हैं"
-            ],
-            "base_probability": 0.85,
-            "language_hints": ["Hinglish", "Hindi", "Gujarati"]
+            ]
         },
         "Fake Job Offer / Part-Time Scam": {
             "keywords": [
@@ -71,9 +99,7 @@ class MultilingualTextClassifierService:
                 "youtube like job", "earn 5000", "earn 2000", "daily payout",
                 "naukri", "kamaye", "ghar ba बैठे", "રોજના કમાઓ", "પાર્ટ ટાઇમ",
                 "घर बैठे पैसे कमाएं", "रोजाना कमाएं", "पार्ट टाइम जॉब"
-            ],
-            "base_probability": 0.65,
-            "language_hints": ["Hinglish", "Hindi", "Gujarati"]
+            ]
         },
         "Courier / Delivery Scam": {
             "keywords": [
@@ -81,9 +107,7 @@ class MultilingualTextClassifierService:
                 "customs duty", "package waiting", "fedex", "courier", "post parcel",
                 "પાર્સલ", "ડિલિવરી", "કસ્ટમ ડ્યુટી",
                 "पार्सल", "डिलीवरी", "कस्टम ड्यूटी"
-            ],
-            "base_probability": 0.65,
-            "language_hints": ["English", "Hinglish", "Gujarati", "Hindi"]
+            ]
         },
         "Account Security Alert / Login Advisory": {
             "keywords": [
@@ -97,43 +121,33 @@ class MultilingualTextClassifierService:
                 "it support", "support@company",
                 "નવું ડિવાઇસ", "સાઇન-ઇન", "સુરક્ષા ચેતવણી", "પાસવર્ડ અપડેટ", "પાસવર્ડ બદલો",
                 "नया डिवाइस", "साइन-इन", "सुरक्षा अलर्ट", "खाता लॉगिन", "पासवर्ड अपडेट"
-            ],
-            "base_probability": 0.60,
-            "language_hints": ["English", "Hinglish", "Gujarati", "Hindi"]
+            ]
         },
         "Subscription / Billing Invoice Advisory": {
             "keywords": [
                 "invoice", "subscription renewed", "auto-renewal", "order confirmation",
                 "payment receipt", "billing alert", "membership renewed", "charge processed",
                 "રસીદ", "બિલિંગ", "રિન્યૂ"
-            ],
-            "base_probability": 0.55,
-            "language_hints": ["English", "Hinglish", "Gujarati"]
+            ]
         },
         "HR & Workplace Policy Notification": {
             "keywords": [
                 "w-2 form", "form 16", "employee survey", "hr portal", "benefits enrollment",
                 "policy update", "payroll update", "direct deposit", "open enrollment",
                 "performance review", "staff announcement"
-            ],
-            "base_probability": 0.58,
-            "language_hints": ["English"]
+            ]
         },
         "Financial Statement & Bank Account Summary": {
             "keywords": [
                 "e-statement", "monthly statement", "credit score alert", "account summary",
                 "transaction summary", "transfer processed", "estatement", "balance update"
-            ],
-            "base_probability": 0.55,
-            "language_hints": ["English", "Hinglish"]
+            ]
         },
         "Unverified Shared File / Document Request": {
             "keywords": [
                 "shared a document", "view document", "docusign", "onedrive share",
                 "google docs", "dropbox link", "review document", "file shared with you"
-            ],
-            "base_probability": 0.55,
-            "language_hints": ["English"]
+            ]
         },
         "WhatsApp / SMS Group & Community Link": {
             "keywords": [
@@ -141,27 +155,21 @@ class MultilingualTextClassifierService:
                 "telegram link", "chat link", "whatsapp link", "chat invite",
                 "ગ્રુપ લિંક", "ચેટ લિંક", "વોટ્સએપ ગ્રુપ",
                 "ग्रुप लिंक", "चैट लिंक", "व्हाट्सएप ग्रुप"
-            ],
-            "base_probability": 0.56,
-            "language_hints": ["English", "Hinglish", "Gujarati", "Hindi"]
+            ]
         },
         "Unknown Contact & Unsolicited Greeting": {
             "keywords": [
-                "wrong number", "is this", "hey friend", "save my number",
+                "wrong number", "hey friend", "save my number",
                 "new whatsapp number", "kem cho", "kaise ho", "hi how are you",
                 "નવો નંબર", "નંબર સેવ કરો", "नया नंबर", "नंबर सेव करें"
-            ],
-            "base_probability": 0.52,
-            "language_hints": ["English", "Hinglish", "Gujarati", "Hindi"]
+            ]
         },
         "SMS Service & Delivery Tracking Update": {
             "keywords": [
                 "tracking number", "shipment update", "package status", "delivery attempt",
                 "out for delivery", "courier tracking", "parcel status", "post tracking",
                 "ડિલિવરી સ્ટેટસ", "ટ્રેકિંગ નંબર", "डिलीवरी स्टेटस", "ट्रैकिंग नंबर"
-            ],
-            "base_probability": 0.55,
-            "language_hints": ["English", "Hinglish", "Gujarati", "Hindi"]
+            ]
         }
     }
 
@@ -172,10 +180,11 @@ class MultilingualTextClassifierService:
         elif re.search(cls.HINDI_DEVANAGARI_REGEX, text):
             return "Hindi (हिंदी)"
 
-        # Check for Hinglish code-mixed indicators
-        hinglish_words = ["aapka", "karein", "nong", "turant", "paisa", "kat", "baitho", "miloge", "hai", "nahi", "karo", "gaya", "ho", "karne"]
+        # Two or more, because "main" or "hai" alone can be English or a name
+        hinglish_words = ["aapka", "karein", "turant", "paisa", "kat", "baitho", "miloge", "hai", "nahi", "karo", "gaya",
+                          "karne", "kal", "kab", "tum", "bhejo", "mera", "raha", "hoga", "aaj", "ko", "pe", "ho"]
         lower_text = text.lower()
-        if any(w in lower_text for w in hinglish_words):
+        if sum(_mentions(w, lower_text) for w in hinglish_words) >= 2:
             return "Hinglish (Code-Mixed)"
 
         return "English"
@@ -184,42 +193,33 @@ class MultilingualTextClassifierService:
     def classify_text_intent(cls, text: str) -> Tuple[str, float, str]:
         """
         Returns (detected_category, scam_probability, detected_language).
+        The probability comes from what the message asks for; keywords only name the topic.
         """
-        lower_text = text.lower()
         detected_language = cls.detect_language_and_script(text)
+        lower_text = text.lower()
+        if lower_text.strip().startswith(("http://", "https://", "upi://", "www.")) and len(text.split()) == 1:
+            return "Direct Web Link / Reference", 0.05, detected_language
 
-        best_category = "General Phishing"
-        highest_score = 0.0
+        signals = read_signals(text)
+        found = set(signals.found)
+        if signals.probability >= 0.35:
+            for needed, category in _CATEGORY_BY_SIGNAL:
+                if needed <= found:
+                    return category, signals.probability, detected_language
+        elif signals.delivers_otp:
+            return "One-Time Password (OTP) Message", signals.probability, detected_language
 
-        for category, info in cls.SCAM_PATTERNS.items():
-            matched_count = sum(1 for kw in info["keywords"] if kw.lower() in lower_text)
-            if matched_count > 0:
-                base_p = info.get("base_probability", 0.70)
-                score = min(0.98, base_p + ((matched_count - 1) * 0.05))
-                if score > highest_score:
-                    highest_score = score
-                    best_category = category
-
-        # General urgency & financial link heuristics
-        urgency_words = [
-            "urgent", "immediately", "today", "turant", "24 hours", "24h", "suspended",
-            "warning", "click here", "phishing link", "verification link", "reset link",
-            "આગામી 24", "૨૪ કલાક", "24 घंटे", "तात्कालिक"
-        ]
-        urgency_matches = sum(1 for w in urgency_words if w in lower_text)
-
-        if highest_score == 0.0:
-            if urgency_matches >= 1:
-                highest_score = min(0.75, 0.40 + (urgency_matches * 0.15))
-                best_category = "Suspicious Urgency / Spam"
-            elif any(lower_text.strip().startswith(prefix) for prefix in ["http://", "https://", "upi://", "www."]):
-                highest_score = 0.05
-                best_category = "Direct Web Link / Reference"
-            else:
-                highest_score = 0.10
-                best_category = "Legitimate / Neutral"
-
-        return best_category, round(highest_score, 2), detected_language
+        counts = {category: sum(_mentions(kw.lower(), lower_text) for kw in info["keywords"])
+                  for category, info in cls.SCAM_PATTERNS.items()}
+        topic = max(counts, key=counts.get)
+        if signals.probability < 0.35:
+            if "offer" in found:
+                return "Promotional Message", signals.probability, detected_language
+            # Below the scam level, only everyday topics are named: a real power bill is not an "Electricity Bill Scam"
+            if counts[topic] and topic in cls.EVERYDAY_TOPICS:
+                return topic, signals.probability, detected_language
+            return "Legitimate / Neutral", signals.probability, detected_language
+        return topic if counts[topic] else "Suspicious Urgency / Spam", signals.probability, detected_language
 
     @classmethod
     def extract_suspicious_keywords(cls, text: str) -> list:
@@ -228,10 +228,13 @@ class MultilingualTextClassifierService:
         Returns a list of structured keyword objects.
         """
         lower_text = text.lower()
+        asks = read_signals(text).found
+        found_keywords = []
+        if "ask_secret" in asks or "enter_secret" in asks:
+            found_keywords.append({"keyword": "Asks for OTP, PIN or Password", "risk_level": "high", "category": "Credential Theft",
+                                   "description": "Asks you to give away a secret code. No bank or company ever needs it."})
         keyword_rules = [
             # High / Critical Risk - Credential & OTP Theft
-            {"pattern": r"\botp\b|ઓટીપી|ओटीपी", "keyword": "OTP Theft Attempt", "risk_level": "high", "category": "Credential Theft", "description": "Requests One-Time Password to hijack bank/app accounts."},
-            {"pattern": r"share otp|ઓટીપી શેર|ओटीपी शेयर", "keyword": "Share OTP Code", "risk_level": "high", "category": "Credential Theft", "description": "Asking user to reveal confidential OTP security code."},
             {"pattern": r"kyc update|કેવાયસી|केवाईसी", "keyword": "KYC Update Trap", "risk_level": "high", "category": "Identity Theft", "description": "Fake KYC verification to steal PAN/Aadhaar identity info."},
             {"pattern": r"pan card|પાન કાર્ડ|पेन कार्ड", "keyword": "PAN Card Harvesting", "risk_level": "high", "category": "Identity Theft", "description": "Harvests national identity numbers for fraudulent credit."},
             {"pattern": r"account suspend(ed)?|અસ્થાયી રીતે સ્થગિત|સ્થગિત|ખાતા નતિલંબિત|निलंबित", "keyword": "Account Suspended (સ્થગિત)", "risk_level": "high", "category": "Banking Alarm", "description": "False bank account suspension warning intended to provoke panic."},
@@ -254,11 +257,10 @@ class MultilingualTextClassifierService:
             {"pattern": r"e-statement|monthly statement|credit score alert|account summary|estatement", "keyword": "Financial Statement Summary", "risk_level": "medium", "category": "Financial Advisory", "description": "Monthly banking statement or routine credit score update."},
             {"pattern": r"shared a document|view document|docusign|onedrive share|google docs|dropbox link", "keyword": "Shared Document Link Request", "risk_level": "medium", "category": "File Access", "description": "Request to view or sign an external cloud file/document."},
             {"pattern": r"join group|group link|community invite|group admin|telegram link|chat link|whatsapp link|ગ્રુપ લિંક|ગ્રુપ લિંક|ग्रुप लिंक", "keyword": "WhatsApp / SMS Group Invite Link", "risk_level": "medium", "category": "Community Link", "description": "Invite link to join an unknown WhatsApp or Telegram group/community."},
-            {"pattern": r"wrong number|is this|hey friend|save my number|new whatsapp number|kem cho|kaise ho|hi how are you|નવો નંબર|नया नंबर", "keyword": "Unknown Contact Greeting", "risk_level": "medium", "category": "Social Engineering", "description": "Unsolicited contact or greeting from an unknown mobile number."},
+            {"pattern": r"wrong number|hey friend|save my number|new whatsapp number|kem cho|kaise ho|hi how are you|નવો નંબર|नया नंबर", "keyword": "Unknown Contact Greeting", "risk_level": "medium", "category": "Social Engineering", "description": "Unsolicited contact or greeting from an unknown mobile number."},
             {"pattern": r"tracking number|shipment update|package status|delivery attempt|out for delivery|courier tracking|parcel status", "keyword": "Delivery / Tracking Update Notice", "risk_level": "medium", "category": "Logistics Notice", "description": "Package or courier tracking notice with link/SMS update."}
         ]
 
-        found_keywords = []
         seen = set()
 
         for rule in keyword_rules:

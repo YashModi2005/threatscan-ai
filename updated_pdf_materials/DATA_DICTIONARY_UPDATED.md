@@ -80,15 +80,14 @@ This document reflects the database schema, internal JSON record structures, and
 In-memory dict in `auth.py`:
 `{email -> otp, expires_at (5 min), pending full name, pending password hash}`
 
-### Detection benchmark:
-Fixed values from `/metrics/benchmark`:
-* `new_domain_accuracy`: 94.8%
-* `blocklist_accuracy`: 41.2%
-* `detection_lift`: 53.6%
-* `precision`: 0.93
-* `recall`: 0.96
-* `f1_score`: 0.94
-* `domains_evaluated`: 500
+### Link model scores:
+Measured by `ml_training/train_url_model.py` and returned by `/metrics/benchmark`:
+* `accuracy`: 0.904
+* `precision`: 0.897
+* `recall`: 0.914
+* `f1_score`: 0.905
+* `test_samples`: 3,772
+* `unseen_websites.accuracy`: 0.858
 
 ### Incident report:
 Generated per request as PDF/JSON/Excel (`scan_id`, `file_name`, `risk_tier`, `created_time`); not stored.

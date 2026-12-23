@@ -108,7 +108,7 @@ export const StagedVerdictReveal: React.FC<{ scan: ScanResponse }> = ({ scan }) 
                 )}
 
                 <Section
-                  title="Risk factors (SHAP explainability)"
+                  title="Why this score"
                   icon={Cpu}
                   aside={
                     <span className="flex items-center gap-3 text-[11px] text-slate-500">
@@ -127,7 +127,7 @@ export const StagedVerdictReveal: React.FC<{ scan: ScanResponse }> = ({ scan }) 
                               {f.title}
                             </p>
                             <span className={cn('shrink-0 font-mono text-xs font-semibold', f.increasesRisk ? 'text-rose-300' : 'text-emerald-300')}>
-                              {f.increasesRisk ? '+' : '−'}{f.weight.toFixed(1)}
+                              {f.weight === 0 ? '0' : `${f.increasesRisk ? '+' : '−'}${f.weight.toFixed(1)}`}
                             </span>
                           </div>
                           <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/5">

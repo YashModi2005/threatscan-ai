@@ -1,5 +1,7 @@
-import httpx
+import sys
 import uuid
+
+import httpx
 
 # Auto-detect whether backend is running on port 8500 or port 8000
 BASE = "http://127.0.0.1:8500/api/v1"
@@ -60,14 +62,19 @@ r5 = httpx.post(f"{BASE}/auth/send-otp", json={"email": otp_email, "display_name
 print("Status:", r5.status_code)
 otp_data = r5.json()
 demo_otp = otp_data.get("demo_otp")
-print("demo_otp:", demo_otp)
 assert r5.status_code == 200
+if not demo_otp:
+    # Normal: the server never sends the code back. It prints it in its own window (or emails it).
+    demo_otp = input("Type the 6-digit code shown in the backend window (or press Enter to skip): ").strip() if sys.stdin.isatty() else ""
 
 print()
 print("=== TEST 6: EMAIL OTP VERIFY ===")
-r6 = httpx.post(f"{BASE}/auth/verify-otp", json={"email": otp_email, "otp": demo_otp or "123456"}, timeout=30.0)
+r6 = httpx.post(f"{BASE}/auth/verify-otp", json={"email": otp_email, "otp": demo_otp or "000000"}, timeout=30.0)
 print("Status:", r6.status_code)
-if r6.status_code == 200:
+if not demo_otp:
+    assert r6.status_code == 400, "a wrong code must be refused"
+    print("Skipped the correct code. A wrong code was refused, as it should be.")
+elif r6.status_code == 200:
     print("Email OTP login OK:", r6.json()["display_name"])
 else:
     print("ERROR:", r6.text)

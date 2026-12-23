@@ -26,7 +26,7 @@ let seq = 0;
 const nextId = () => `${Date.now()}-${++seq}`;
 
 const suggestions = [
-  { icon: Zap, title: 'Spotting zero-day domains', query: 'How does Shannon entropy identify zero-day phishing domains before they are blocklisted?' },
+  { icon: Zap, title: 'Spotting new scam websites', query: 'Which clues in a website address suggest it is a new scam site?' },
   { icon: KeyRound, title: 'I shared an OTP', query: 'What emergency steps should I take if I accidentally shared a bank OTP with a scammer?' },
   { icon: Smartphone, title: 'WhatsApp APK lures', query: 'Why are attackers sending APK attachments disguised as wedding invites or task rewards on WhatsApp?' },
   { icon: Fish, title: 'Electricity bill scam', query: 'How does the fake electricity disconnection SMS scam work in India?' },

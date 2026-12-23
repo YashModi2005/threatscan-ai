@@ -1,3 +1,4 @@
+import asyncio
 import math
 import uuid
 import datetime
@@ -123,10 +124,8 @@ async def create_scan(
     text_to_search_urls = decoded_qr_url if decoded_qr_url else raw_text
     extracted_url_items = url_engine.extract_urls(text_to_search_urls)[:MAX_LINKS_ANALYZED]
     
-    link_analysis_results = []
-    for item in extracted_url_items:
-        analyzed_link = await url_engine.analyze_url(item)
-        link_analysis_results.append(analyzed_link)
+    # Together, not one by one: each link may wait a few seconds for the domain age service
+    link_analysis_results = list(await asyncio.gather(*(url_engine.analyze_url(item) for item in extracted_url_items)))
 
     # Step 2: Email Header Parsing if channel == 'email' (Phase 2)
     header_analysis_result = None

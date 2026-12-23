@@ -319,7 +319,7 @@ def build_presentation():
             {
                 "title": "12-Feature XGBoost ML",
                 "bullets": [
-                    "Classify URL structural traits (entropy, suspicious TLDs, length, brand tokens) using a trained XGBoost model achieving 93.1% accuracy."
+                    "Classify URL structural traits (entropy, suspicious TLDs, length, brand tokens) using a trained XGBoost model (90.4% accuracy on 3,772 test links)."
                 ]
             },
             {
@@ -361,7 +361,7 @@ def build_presentation():
                 "title": "Step 3 & 4: Forensics & ML Inference",
                 "bullets": [
                     "Step 3: Live Link & Domain Forensics — Query ICANN RDAP servers to determine registration age in days. Flag zero-day links (< 14 days) and compute Shannon character entropy.",
-                    "Step 4: Machine Learning Structural Scoring — Vectorize URLs into 12 structural traits and evaluate through a trained XGBoost classification pipeline."
+                    "Step 4: Machine Learning Structural Scoring — Vectorize URLs into 35 URL features and evaluate through a trained XGBoost classification pipeline."
                 ]
             },
             {
@@ -660,10 +660,10 @@ def build_presentation():
             {
                 "title": "Detection Benchmark Metrics",
                 "bullets": [
-                    "new_domain_accuracy: 94.8% — ML accuracy on freshly minted zero-day domains.",
-                    "blocklist_accuracy: 41.2% — Baseline static blacklist detection.",
-                    "detection_lift: +53.6% — Empirical gain over static feeds.",
-                    "precision: 0.93 | recall: 0.96 | f1_score: 0.94 across test corpus."
+                    "accuracy: 90.4% on 3,772 real links kept out of training.",
+                    "unseen websites: 85.8% accuracy on websites never seen in training.",
+                    "baseline: 83.3% for Logistic Regression on the same links.",
+                    "precision: 0.897 | recall: 0.914 | f1_score: 0.905 on the test links."
                 ]
             },
             {
@@ -676,7 +676,7 @@ def build_presentation():
                 ]
             }
         ],
-        "Slide 16 covers runtime structures: the in-memory OTP verification store with 5-minute TTL, empirical benchmark evaluation metrics showing a 53.6% lift over static blacklists, and multilingual scam keyword mappings."
+        "Slide 16 covers runtime structures: the in-memory OTP verification store with 5-minute TTL, the measured scores of the link model (90.4% on test links, 85.8% on unseen websites), and multilingual scam keyword mappings."
     )
 
     # ─────────────────────────────────────────────────────────────────────────

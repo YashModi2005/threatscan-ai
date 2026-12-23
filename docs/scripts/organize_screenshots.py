@@ -270,7 +270,7 @@ def generate_admin_screenshots():
         '  "total_registered_users": 3,',
         '  "total_saved_scans": 260,',
         '  "active_detection_engines": [',
-        '    "XGBoost URL Risk Classifier (12 Structural Features, 93.1% Accuracy)",',
+        '    "XGBoost URL Risk Classifier (35 URL Features, 90.4% Test Accuracy)",',
         '    "Multilingual Regex NLP Intent Classifier (EN, Hinglish, Hindi, Gujarati)",',
         '    "Email Header Authentication & Sender Spoofing Engine (SPF/DKIM/DMARC)",',
         '    "Live RDAP Zero-Day Domain Age Verification Engine",',

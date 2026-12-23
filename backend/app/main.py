@@ -29,7 +29,7 @@ app = FastAPI(
     title="ThreatScan AI — Forensic Threat Intelligence API",
     description="""
     ### 🛡️ ThreatScan AI API Documentation
-    Enterprise-grade Multi-Channel Zero-Day Scam & Phishing Detection Platform.
+    Checks emails, SMS, WhatsApp messages, links and QR codes for scams and phishing.
 
     All endpoints live under `/api/v1`. Admin endpoints (`/api/v1/admin/...`) need an administrator
     session (sign in to the web app) or HTTP Basic with `ADMIN_USERNAME` / `ADMIN_PASSWORD`.

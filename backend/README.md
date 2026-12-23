@@ -9,9 +9,11 @@ This directory contains the Python FastAPI backend service, machine learning inf
 - **`app/api/`**: REST API routes for authentication (`/auth`), omnichannel threat scans (`/scans`), benchmark metrics (`/metrics`), trends (`/trends`), administrative inspection (`/admin`), and exports (`/export`).
 - **`app/services/`**: Core processing engines:
   - `url_ml_model.py`: XGBoost URL risk classifier inference loader.
-  - `ml_fusion.py`: Multimodal fusion engine calculating 0–100 risk score, risk tier, and SHAP feature attributions.
-  - `url_engine.py`: Lexical analysis, DNS resolution, domain age calculation, and Shannon entropy.
-  - `text_classifier.py`: Natural language intent classifier and scam taxonomy detector.
+  - `ml_fusion.py`: Adds up the 0–100 risk score and writes the reasons.
+  - `url_features.py`: The 35 link features, shared by model training and the live app.
+  - `message_signals.py`: Finds what a message asks for, in English, Hinglish, Hindi and Gujarati.
+  - `url_engine.py`: Link checks and the real domain age from RDAP ("Unknown" if there is no answer).
+  - `text_classifier.py`: Names the type of scam (rule-based).
   - `qr_decoder.py`: QR code image parser and destination URL extractor.
   - `pdf_exporter.py` & `excel_exporter.py`: Executive incident report generators.
 - **`app/models/`**: SQLAlchemy asynchronous models (`User`, `Scan`).
@@ -35,9 +37,9 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-### 2. Database Initialization
+### 2. Database and Demo Logins
 ```bash
-python -c "import asyncio; from app.core.database import init_db; asyncio.run(init_db())"
+python seed_demo.py
 ```
 
 ### 3. Launching the Backend Server
@@ -52,8 +54,11 @@ Interactive Swagger documentation is available at: **`http://127.0.0.1:8500/docs
 ## Running Automated Tests
 
 ```bash
-# Offline Machine Learning & SHAP Attribution Test
-python test_ml_inference.py
+# Scoring: links, messages, email headers, model
+python test_scoring.py
+
+# Security
+python test_security.py
 
 # Live Scan Integration Test
 python test_scan.py

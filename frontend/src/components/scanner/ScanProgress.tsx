@@ -9,10 +9,10 @@ interface Stage { icon: LucideIcon; label: string; detail: string }
 
 const COMMON: Stage[] = [
   { icon: Link2, label: 'URL extraction', detail: 'Pulling links and display text from the payload' },
-  { icon: Binary, label: 'Shannon entropy analysis', detail: 'Scoring character randomness in each domain' },
+  { icon: Binary, label: 'Website name check', detail: 'Looking for fake brands and bait words' },
   { icon: CalendarClock, label: 'ICANN RDAP domain-age lookup', detail: 'Checking when each domain was registered' },
   { icon: BrainCircuit, label: 'ML threat classification', detail: 'XGBoost URL model fused with text intent' },
-  { icon: FingerprintPattern, label: 'Risk factor attribution', detail: 'Computing SHAP weights for the verdict' },
+  { icon: FingerprintPattern, label: 'Risk factor attribution', detail: 'Adding up the points for the verdict' },
 ];
 
 const stagesFor = (channel: ChannelType): Stage[] => {

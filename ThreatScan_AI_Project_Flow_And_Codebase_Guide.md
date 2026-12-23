@@ -11,7 +11,7 @@ When Ma'am asks you to show the project, follow this exact sequence. Keep your e
 * **What you open**: Browser tab at `http://localhost:5200`
 * **What Ma'am sees**: The Executive Sign-In modal or Top Navigation Bar.
 * **What to say**:
-  > *"Ma'am, ThreatScan AI is an enterprise-grade multi-channel threat intelligence platform. First, access is protected by role-based authentication. Users can sign in using password or a secure 6-digit Email OTP sent directly to their Gmail via SMTP."*
+  > *"Ma'am, ThreatScan AI is a multi-channel scam and phishing detection platform. First, access is protected by role-based authentication. Users can sign in using password or a secure 6-digit Email OTP sent directly to their Gmail via SMTP."*
 * **What to click**: Sign in as `analyst@threatscan.ai` or demonstrate the OTP sign-in.
 
 ---
@@ -19,7 +19,7 @@ When Ma'am asks you to show the project, follow this exact sequence. Keep your e
 ### Step 2: Show the Executive Threat Dashboard (`/dashboard`)
 * **What you open**: `http://localhost:5200/dashboard`
 * **What Ma'am sees**:
-  * Top Metric Cards: Total Scans Analyzed, Zero-Day Domains Flagged, Critical Threats Detected, and Detection Accuracy.
+  * Top Metric Cards: Total scans, Threats detected, Average risk score, and Link model accuracy.
   * Active Threat Posture Ring (e.g., High / Critical).
   * Recent Scans Feed on the left sidebar (`HistoryRail`).
 * **What to say**:
@@ -113,8 +113,8 @@ When Ma'am asks: *"Explain how data moves from the browser to the database and b
                ▼
 5. ML Fusion Engine (backend/app/services/ml_fusion.py)
    • Combines all signals:
-     Score = Base_NLP (up to 65) + Link_Points (RDAP age < 14d: +35, TLD: +20, Entropy: +15)
-             + Urgency_Combo (+25) + Header_Mismatches (+25) + XGBoost_ML_Adjustment (+/- 10)
+     Score = Message (up to 90) + Link_Points (RDAP age < 14d: +35, fake brand: +35, TLD: +20)
+             + Message_And_Link (+15/+25) + Sender_Problems (+25 each, max 50) + XGBoost link model (-5 to +45)
    • Assigns Risk Tier:
      - Critical: >= 85
      - High:     65 - 84
@@ -161,9 +161,9 @@ When Ma'am opens the project in VS Code and clicks on any folder or file, use th
 | File Path | What It Does / Key Responsibilities | Key Functions |
 | :--- | :--- | :--- |
 | `services/ml_fusion.py` | **The Brain of ThreatScan AI**. Merges signals from text, links, RDAP, QR, and email into the final 0–100 score and assigns the risk tier. | `calculate_risk_fusion()` |
-| `services/url_engine.py` | **Zero-Day URL Engine**. Extracts URLs from text, queries ICANN RDAP for domain creation date, computes Shannon entropy, and checks TLD risk. | `extract_urls()`, `analyze_url()`, `get_domain_age_days()` |
-| `services/url_ml_model.py` | **XGBoost Inference**. Loads the trained XGBoost model (`url_risk_model.json`) and extracts 12 structural features to predict phishing probability. | `predict_url_ml_risk()`, `extract_12_features()` |
-| `services/text_classifier.py` | **NLP Urgency Engine**. Scans text for urgency keywords, bank alert tokens, and financial coercion, returning a scam probability and security tips. | `classify_text_intent()`, `extract_suspicious_keywords()` |
+| `services/url_engine.py` | **Zero-Day URL Engine**. Extracts URLs from text, queries ICANN RDAP for domain creation date, computes Shannon entropy, and checks TLD risk. | `extract_urls()`, `analyze_url()`, `query_rdap_domain_age()` |
+| `services/url_ml_model.py` | **XGBoost Inference**. Loads the trained XGBoost model (`url_risk_model.json`) and predicts the phishing probability from the 35 features in `url_features.py`. | `predict_url_ml_risk()`, `explain_url_ml_risk()` |
+| `services/text_classifier.py` | **Message classifier** (rule-based). Uses `message_signals.py` to find what a message asks for (a code, money, an app install) and returns a scam probability and security tips. | `classify_text_intent()`, `extract_suspicious_keywords()` |
 | `services/qr_decoder.py` | **Quishing Decoder**. Uses OpenCV and PyZbar to scan image bytes, locate the QR matrix, and extract the embedded destination URL. | `decode_qr_image_bytes()` |
 | `services/email_parser.py` | **MIME Header Analyzer**. Parses RFC 822 email headers, extracts SPF, DKIM, and DMARC results, and flags sender spoofing. | `parse_raw_email()`, `check_display_mismatch()` |
 | `services/ollama_assistant.py` | **Offline LLM Service**. Formats threat context into a clean prompt and communicates with Ollama (`localhost:11434`) via HTTP POST. | `ask_ollama()`, `check_ollama_health()` |
@@ -193,7 +193,7 @@ When Ma'am opens the project in VS Code and clicks on any folder or file, use th
 | `AIAssistantView.tsx` | The interactive cybersecurity chat panel talking to local Ollama Llama 3.1. |
 | `ScanHistoryView.tsx` | Full searchable and filterable table of all past scans with Delete and Re-inspect actions. |
 | `TrendsView.tsx` | Threat trends analytics view with visual time-series charts. |
-| `BenchmarkView.tsx` | Machine learning model validation dashboard showing 93.1% precision and confusion matrix. |
+| `BenchmarkView.tsx` | Machine learning model validation dashboard showing the measured scores (90.4% accuracy) and confusion matrix. |
 | `AuthModal.tsx` | Pop-up modal supporting Email/Password sign-in, Email OTP registration, and Google Sign-In. |
 | `HeaderNav.tsx` | Top navigation bar displaying ThreatScan AI branding, active tab navigation, and user profile pill. |
 | `HistoryRail.tsx` | Left-hand sidebar displaying a quick list of recently submitted scans. |
@@ -216,9 +216,9 @@ When Ma'am opens the project in VS Code and clicks on any folder or file, use th
 
 | File Path | Purpose |
 | :--- | :--- |
-| `ml_training/train_url_model.py` | Training script that loads 10,000 domain samples, computes the 12 tabular features, trains XGBoost with early stopping, and outputs the model. |
+| `ml_training/train_url_model.py` | Training script. Reads 11,430 real links from `dataset/`, computes the 35 features with the same code as the live app, trains XGBoost, and saves the model and its test scores. |
 | `ml_training/models/url_risk_model.json` | Serialized XGBoost model loaded at runtime by `backend/app/services/url_ml_model.py`. |
-| `ml_training/models/feature_schema.json` | JSON schema specifying the exact 12 feature names and their expected data types. |
+| `ml_training/models/feature_schema.json` | JSON schema with the 35 feature names and the measured scores shown on the ML Benchmarks page. |
 
 ---
 
@@ -226,11 +226,11 @@ When Ma'am opens the project in VS Code and clicks on any folder or file, use th
 
 ### Question 1: *"Where is the Risk Score calculated? Show me the exact file."*
 * **Answer**: Open `backend/app/services/ml_fusion.py`. Show the function `calculate_risk_fusion()` around line 33.
-* **Explanation**: Explain that it sums base NLP intent points (up to 65), zero-day domain age penalty (+35 pts if $< 14$ days), TLD risk (+20 pts), and urgency combo (+25 pts), then clamps the score between 5.0 and 100.0.
+* **Explanation**: Explain that it sums the message points (up to 90), sender problems, link findings (new domain +35, fake brand +35, risky ending +20), the message-and-link combination and the XGBoost link model, then clamps the score between 5.0 and 100.0.
 
 ### Question 2: *"Where do you check if a domain is brand new (Zero-Day)?"*
-* **Answer**: Open `backend/app/services/url_engine.py`. Show the function `get_domain_age_days()`.
-* **Explanation**: Explain that it queries the official ICANN RDAP REST API for the domain's registration timestamp (`registrationDate`), calculates the difference in days from today, and returns an integer.
+* **Answer**: Open `backend/app/services/url_engine.py`. Show the function `query_rdap_domain_age()`.
+* **Explanation**: Explain that it queries the official ICANN RDAP REST API for the domain's registration date and returns its age in days. If there is no answer it returns `None`, and the app shows "Unknown".
 
 ### Question 3: *"Where does the Frontend send the scan request to the Backend?"*
 * **Answer**: Open `frontend/src/services/api.ts` at `submitScan()` (around line 140).

@@ -98,7 +98,7 @@ sequenceDiagram
     
     API->>URL: Analyze Embedded Hyperlinks
     URL->>URL: Compute Shannon Entropy & RDAP Domain Age
-    URL->>ML: Evaluate 12 Structural Domain Features
+    URL->>ML: Evaluate 35 URL Features
     ML-->>URL: ML Phishing Probability (0.0 to 1.0)
     URL-->>API: Link Mismatches, TLD Risk, Entropy & ML Confidence
     
@@ -167,7 +167,7 @@ ThreatScan AI uses a normalized relational database schema managed via **SQLAlch
 ### PART C - RUNTIME DATA (not stored in the database)
 
 * **Email verification codes**: in-memory dict `EMAIL_OTP_STORE` in `backend/app/api/auth.py` with structure `{email: {otp_hash, full_name, password_hash, expires_at, attempts}}`
-* **Detection benchmark**: fixed values from `/metrics/benchmark` (`new_domain_accuracy` 94.8, `blocklist_accuracy` 41.2, `detection_lift` 53.6, `precision` 0.93, `recall` 0.96, `f1_score` 0.94, `domains_evaluated` 500)
+* **Link model scores**: `/metrics/benchmark` returns the scores saved by `ml_training/train_url_model.py` in `feature_schema.json` (`accuracy` 0.904, `precision` 0.897, `recall` 0.914, `f1_score` 0.905, `test_samples` 3,772, `unseen_websites.accuracy` 0.858)
 * **Incident report**: generated per request as PDF/JSON/Excel (`scan_id`, `file name`, `risk_tier`, `created time`); not stored
 * **Scam keywords**: computed at runtime from keyword lists in `text_classifier.py`
 
@@ -182,7 +182,7 @@ ThreatScan AI uses a normalized relational database schema managed via **SQLAlch
 | **Scan Endpoint Router** | [`backend/app/api/scans.py`](file:///C:/Users/yashu/.gemini/antigravity/scratch/threatscan-ai/backend/app/api/scans.py) | Form submission handler, channel routing, scan orchestration |
 | **NLP Intent Engine** | [`backend/app/services/text_classifier.py`](file:///C:/Users/yashu/.gemini/antigravity/scratch/threatscan-ai/backend/app/services/text_classifier.py) | Multilingual regex tokenization & scam intent probability |
 | **Domain & Entropy Engine** | [`backend/app/services/url_engine.py`](file:///C:/Users/yashu/.gemini/antigravity/scratch/threatscan-ai/backend/app/services/url_engine.py) | Shannon entropy calculation & RDAP ISO domain age querying |
-| **XGBoost ML URL Model** | [`backend/app/services/url_ml_model.py`](file:///C:/Users/yashu/.gemini/antigravity/scratch/threatscan-ai/backend/app/services/url_ml_model.py) | XGBoost Classifier trained on 11,055 UCI phishing websites |
+| **XGBoost ML URL Model** | [`backend/app/services/url_ml_model.py`](file:///C:/Users/yashu/.gemini/antigravity/scratch/threatscan-ai/backend/app/services/url_ml_model.py) | XGBoost Classifier trained on 11,430 real links |
 | **Email Header Parser** | [`backend/app/services/email_parser.py`](file:///C:/Users/yashu/.gemini/antigravity/scratch/threatscan-ai/backend/app/services/email_parser.py) | MIME header parsing, Display Name spoofing, SPF/DKIM checks |
 | **QR Code Computer Vision** | [`backend/app/services/qr_decoder.py`](file:///C:/Users/yashu/.gemini/antigravity/scratch/threatscan-ai/backend/app/services/qr_decoder.py) | OpenCV matrix binarization & QR payload extraction |
 | **Hybrid Risk Fusion Engine** | [`backend/app/services/ml_fusion.py`](file:///C:/Users/yashu/.gemini/antigravity/scratch/threatscan-ai/backend/app/services/ml_fusion.py) | Risk score aggregation (0-100), 4-tier verdict, evidence factors |

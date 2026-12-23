@@ -43,13 +43,13 @@ A top-tier capstone presentation typically runs **15–20 minutes** total:
 - **Script**: *"Modern cyberattacks no longer rely solely on obvious email spam. Attackers exploit multiple vectors: SMS smishing, QR code quishing, and zero-day fraudulent domains. Traditional static blacklists fail because phishing domains exist for less than 48 hours. Furthermore, commercial security tools operate as black boxes, providing no human-readable explanations. ThreatScan AI directly solves this gap."*
 
 #### Slide 3: Project Objectives
-- **Script**: *"Our project had five core engineering objectives: first, build a unified multi-channel ingestion engine for text, links, emails, and QR codes; second, implement real-time zero-day domain age verification using the ICANN RDAP protocol; third, engineer a lightweight 12-feature XGBoost classifier achieving over 90% accuracy; fourth, provide an explainable AI dashboard with plain-language risk breakdowns; and fifth, ensure 100% data privacy using an offline local LLM copilot."*
+- **Script**: *"Our project had five core engineering objectives: first, build a unified multi-channel ingestion engine for text, links, emails, and QR codes; second, implement real-time zero-day domain age verification using the ICANN RDAP protocol; third, engineer a lightweight 35-feature XGBoost link classifier, which reaches 90.4% accuracy on test links; fourth, provide an explainable AI dashboard with plain-language risk breakdowns; and fifth, ensure 100% data privacy using an offline local LLM copilot."*
 
 #### Slide 4: Multi-Signal Threat Detection Pipeline
 - **Script**: *"Here is our end-to-end detection pipeline. Incoming artifacts pass through four parallel analyzer modules: Link & RDAP analysis, Text NLP & Urgency detection, QR matrix decoding via OpenCV, and Email header SPF/DMARC parsing. These signals feed into our ML Fusion Engine, which outputs a deterministic 0 to 100 risk score and categorizes the threat into Low, Medium, High, or Critical."*
 
 #### Slide 5: Full-Stack Technology Architecture
-- **Script**: *"Our technology stack is modern and enterprise-ready: React 19 and Tailwind CSS on the frontend; FastAPI and Uvicorn providing high-concurrency asynchronous endpoints; SQLite with SQLAlchemy 2.0 ORM; XGBoost for feature inference; ReportLab and OpenPyXL for automated reporting; and a local Ollama daemon hosting Llama 3.1 for private conversational assistance."*
+- **Script**: *"Our technology stack is modern: React 19 and Tailwind CSS on the frontend; FastAPI and Uvicorn providing high-concurrency asynchronous endpoints; SQLite with SQLAlchemy 2.0 ORM; XGBoost for feature inference; ReportLab and OpenPyXL for automated reporting; and a local Ollama daemon hosting Llama 3.1 for private conversational assistance."*
 
 ---
 
@@ -120,7 +120,7 @@ A top-tier capstone presentation typically runs **15–20 minutes** total:
 ### Phase 6: Reports, Benchmarks & Conclusion (Speakers: Yash & Nitya)
 
 #### Slide 26: Reports & Model Benchmarks (Speaker: Nitya Modi)
-- **Script**: *"Slide 26 demonstrates our reporting engine and validation metrics. We generate two export formats: a multi-page PDF incident report for compliance, and an Excel audit ledger with formulas. Our XGBoost model was evaluated across 10,000 domains, achieving 93.1% precision on zero-day attacks with an inference time under 45 milliseconds."*
+- **Script**: *"Slide 26 demonstrates our reporting engine and validation metrics. We generate two export formats: a multi-page PDF incident report for compliance, and an Excel audit ledger with formulas. Our XGBoost link model was tested on 3,772 real links kept out of training. It reached 90.4% accuracy and 91.4% recall. On websites it had never seen it reached 85.8% accuracy, which is the fairer guide to new scam sites. One prediction takes a few milliseconds."*
 
 #### Slide 27: Conclusion & References (Speaker: Nitya Modi)
 - **Script**: *"In conclusion, ThreatScan AI successfully delivers an explainable, multi-channel threat detection ecosystem that preserves complete data privacy. Future enhancements will explore automated SOAR API integrations and on-device mobile smishing scanning. We thank our guide and evaluators for their time, and we are now ready for the live demonstration and Q&A."*
@@ -182,10 +182,10 @@ A top-tier capstone presentation typically runs **15–20 minutes** total:
 ## 4. Top 15 Viva Voce & Technical Defense Q&As
 
 ### Q1: Why did you choose XGBoost over a Deep Learning model like BERT or an LSTM?
-- **Answer**: *"We evaluated both. Deep learning models like BERT are excellent for generic text semantics, but they introduce heavy inference latency (200–500ms) and large GPU memory footprints. In phishing detection, speed is critical. XGBoost trained on engineered tabular features (like Shannon entropy, digit ratios, RDAP domain age, and lexical token counts) achieves 93.1% precision with an inference latency under 45 milliseconds on a standard CPU, making it lightweight and deployable on edge devices."*
+- **Answer**: *"Our inputs are 35 numbers taken from the link, and tree models such as XGBoost work very well on that kind of table. It runs in a few milliseconds on a normal CPU, with no GPU. We compared it with Logistic Regression on the same links: XGBoost got 90.4% and Logistic Regression 83.3%. We did not train a deep learning model, so that would be good future work."*
 
 ### Q2: How does ThreatScan AI detect "Zero-Day" phishing attacks if the URL is not on any blacklist?
-- **Answer**: *"Traditional filters rely on signature databases like Google SafeBrowsing, which lag behind new attacks by 24 to 72 hours. ThreatScan AI detects zero-days through structural heuristics and RDAP queries: attackers register throwaway domains on cheap TLDs (like `.top`, `.xyz`, or `.buzz`) hours before an SMS blast. When our engine discovers a domain created less than 14 days ago, combined with high entropy and brand impersonation tokens, it immediately flags a Critical score—even if no antivirus blacklist has indexed it yet."*
+- **Answer**: *"Traditional filters rely on signature databases like Google SafeBrowsing, which lag behind new attacks by 24 to 72 hours. ThreatScan AI looks at the link itself and asks RDAP when the domain was registered: attackers register throwaway domains on cheap TLDs (like `.top`, `.xyz`, or `.buzz`) hours before an SMS blast. When our engine discovers a domain created less than 14 days ago, it adds 35 points, and a fake brand name adds 35 more, even if no blacklist knows the site yet. It does not catch everything: on websites it has never seen, the link model catches about 85% of phishing links."*
 
 ### Q3: What is RDAP, and why did you use it instead of legacy WHOIS?
 - **Answer**: *"RDAP stands for Registration Data Access Protocol. It is ICANN's modern successor to WHOIS. Legacy WHOIS returns unstructured free-form text that differs between registrars and requires complex regex parsing. RDAP, in contrast, uses a standard RESTful HTTP interface returning standardized JSON. It provides structured timestamps, registrar details, and status flags reliably and quickly."*
@@ -194,12 +194,13 @@ A top-tier capstone presentation typically runs **15–20 minutes** total:
 - **Answer**: *"Enterprise data privacy and compliance. When employees or analysts scan suspicious emails or text messages, those payloads frequently contain sensitive corporate secrets, proprietary invoice details, or personal PII. Sending this data to third-party cloud APIs violates GDPR and corporate data sovereignty. By running Ollama with Llama 3.1 locally over localhost port 11434, the data never leaves the organization's boundary."*
 
 ### Q5: How is your Risk Fusion formula calculated?
-- **Answer**: *"Our ML Fusion Engine combines four weighted analytical components:
-  1. Lexical & Structural URL heuristics (entropy, subdomains, token count) $\rightarrow$ 30% weight.
-  2. RDAP Domain Freshness (domains $< 14$ days receive an immediate risk boost) $\rightarrow$ 25% weight.
-  3. NLP Urgency & Financial Coercion keywords $\rightarrow$ 25% weight.
-  4. Header Authentication (SPF/DMARC failures) or QR redirect redirection $\rightarrow$ 20% weight.
-  These aggregate into a 0 to 100 score, categorized as: Low ($< 35$), Medium ($35–64$), High ($65–84$), and Critical ($\ge 85$)."*
+- **Answer**: *"Points are added up, then kept between 5 and 100:
+  1. Message: up to 90 points, from what the message asks for (a code, a payment, an app install) and the pressure in it.
+  2. Email sender: +25 for each serious problem (SPF or DMARC failed, replies going to another domain), at most 50.
+  3. Links: fake brand +35, name made of bait words +40, risky ending such as .xyz +20, hidden real address +30, shortener +15, website under 14 days old +35, APK file +20.
+  4. Suspicious message together with a link to an unknown website: +15 or +25.
+  5. The XGBoost link model: +31 to +45 when it is at least 65% sure the link is phishing, otherwise at most -5.
+  The levels are: Low ($< 35$), Medium ($35–64$), High ($65–84$), and Critical ($\ge 85$)."*
 
 ### Q6: What is Quishing, and how does your platform detect it?
 - **Answer**: *"Quishing is QR-code phishing. Attackers embed malicious URLs inside QR codes in emails, physical posters, or PDF invoices to bypass email text filters. Our backend uses OpenCV and PyZbar to locate, extract, and decode the matrix image. Once the embedded target URL is extracted, it automatically routes through our URL heuristic and RDAP pipelines as if it were a direct link."*
@@ -217,20 +218,15 @@ A top-tier capstone presentation typically runs **15–20 minutes** total:
 ### Q9: How does the Chrome Extension interact with Gmail?
 - **Answer**: *"Our extension is built on Chrome Manifest V3 for optimal security. It injects a sandboxed content script into the Gmail web client. When an email is opened, the script reads DOM anchor tags and displays a discreet safety indicator next to links. If clicked, it sends a message to the background service worker, which queries the ThreatScan AI FastAPI backend for instant link verification."*
 
-### Q10: What are the 12 features extracted by your URL feature extractor?
-- **Answer**: *"The 12 features extracted from raw URLs are:
-  1. Total URL length.
-  2. Domain name length.
-  3. Number of dots (subdomain depth).
-  4. Shannon entropy of the domain string.
-  5. Ratio of digits to characters.
-  6. Presence of IP address in host.
-  7. Presence of target brand keywords (e.g., 'paypal', 'hdfc').
-  8. Presence of sensitive tokens ('login', 'verify', 'update', 'secure').
-  9. TLD risk weight (e.g., `.top`, `.xyz`, `.club`).
-  10. Number of hyphens and special characters.
-  11. HTTPS protocol presence.
-  12. RDAP domain age (days since registration)."*
+### Q10: What features does your URL model use?
+- **Answer**: *"There are 35, all taken from the text of the link. The full list is in `backend/app/services/url_features.py`. The main groups are:
+  1. Lengths: whole link, website name, path, query, subdomain, longest word.
+  2. Counts: dots, hyphens, underscores, slashes, parameters, encoded characters, subdomains.
+  3. Share of digits, and how random the name looks (Shannon entropy).
+  4. Warning signs: raw IP address, '@', unusual port, second '//', look-alike letters, link shortener, free website host.
+  5. Words such as 'login' or 'verify', and brand names in the wrong place.
+  6. The ending of the domain (.com, country, or a risky one such as .xyz), the file type, and HTTPS.
+  Domain age is not one of them. It is a separate rule, because the live age is not always available. Training and the live app use the same function, so the tested accuracy is what the app's link model really achieves."*
 
 ### Q11: What happens if Ollama is offline or the host machine has no GPU?
 - **Answer**: *"ThreatScan AI is designed with graceful degradation. The core detection engine—FastAPI, RDAP, OpenCV, and XGBoost—runs 100% independently of Ollama. If Ollama is offline or unavailable, the user still receives the full risk score, the explainable clues breakdown, and the link forensics. The UI simply indicates that the natural-language Copilot assistant is temporarily in offline mode."*

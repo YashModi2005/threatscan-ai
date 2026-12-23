@@ -28,15 +28,15 @@ const channelCopy = [
 
 const pipeline = [
   { icon: Link2, title: 'URL extraction', body: 'Every link and display-text pair is pulled from the payload.' },
-  { icon: Binary, title: 'Shannon entropy', body: 'Randomness in domains exposes machine-generated infrastructure.' },
+  { icon: Binary, title: 'Shannon entropy', body: 'Random-looking website names are one of the clues the link model uses.' },
   { icon: CalendarClock, title: 'RDAP domain age', body: 'Live ICANN RDAP lookups catch domains registered days ago.' },
   { icon: BrainCircuit, title: 'ML classification', body: 'An XGBoost model fuses URL features with text intent.' },
-  { icon: FingerprintPattern, title: 'Risk attribution', body: 'SHAP weights explain which clue moved the score, and by how much.' },
+  { icon: FingerprintPattern, title: 'Risk attribution', body: 'Every finding shows how many points it added to the score.' },
 ];
 
 const tech = [
   { icon: ServerCog, title: 'FastAPI backend', body: 'Async scan pipeline with JWT-secured endpoints.' },
-  { icon: Cpu, title: 'XGBoost + SHAP', body: 'Gradient-boosted detection with per-feature explanations.' },
+  { icon: Cpu, title: 'XGBoost + SHAP', body: 'A trained link model that names the clues it used.' },
   { icon: Bot, title: 'Local Ollama LLM', body: 'Copilot answers run on your machine, not a third-party cloud.' },
   { icon: Languages, title: 'Indic language support', body: 'Hindi, Gujarati and Hinglish scam phrasing understood.' },
   { icon: FileDown, title: 'PDF & JSON evidence', body: 'Export any verdict as an audit-ready report.' },
@@ -220,22 +220,22 @@ export const WelcomeLandingView: React.FC<WelcomeLandingViewProps> = ({ onOpenAu
               ))}
             </ol>
 
-            {metrics && (
+            {metrics?.available && (
               <motion.div variants={fadeUp} className="panel mx-auto grid max-w-4xl gap-6 p-6 sm:grid-cols-3 sm:p-8">
                 <div>
-                  <p className="text-3xl font-semibold text-emerald-300"><AnimatedNumber value={metrics.zero_day_ml_accuracy} decimals={1} suffix="%" /></p>
-                  <p className="mt-1 text-[13px] text-slate-400">ML accuracy on zero-day domains</p>
+                  <p className="text-3xl font-semibold text-emerald-300"><AnimatedNumber value={metrics.accuracy * 100} decimals={1} suffix="%" /></p>
+                  <p className="mt-1 text-[13px] text-slate-400">Model accuracy on the test links</p>
                 </div>
                 <div>
-                  <p className="text-3xl font-semibold text-slate-300"><AnimatedNumber value={metrics.blocklist_baseline_accuracy} decimals={1} suffix="%" /></p>
-                  <p className="mt-1 text-[13px] text-slate-400">Static blocklist baseline</p>
+                  <p className="text-3xl font-semibold text-slate-300"><AnimatedNumber value={metrics.unseen_websites.accuracy * 100} decimals={1} suffix="%" /></p>
+                  <p className="mt-1 text-[13px] text-slate-400">Accuracy on websites it never saw</p>
                 </div>
                 <div>
-                  <p className="text-3xl font-semibold text-sky-300"><AnimatedNumber value={metrics.zero_day_detection_lift} decimals={1} prefix="+" suffix="%" /></p>
-                  <p className="mt-1 text-[13px] text-slate-400">Detection lift</p>
+                  <p className="text-3xl font-semibold text-sky-300"><AnimatedNumber value={metrics.recall * 100} decimals={1} suffix="%" /></p>
+                  <p className="mt-1 text-[13px] text-slate-400">Phishing links caught</p>
                 </div>
                 <p className="font-mono text-[11px] text-slate-500 sm:col-span-3">
-                  Benchmark evaluation over {metrics.total_zero_day_domains_evaluated.toLocaleString()} labelled zero-day domains, as reported by the ThreatScan API.
+                  Measured on {metrics.test_samples.toLocaleString()} real website links that were kept out of training.
                 </p>
               </motion.div>
             )}
@@ -249,11 +249,11 @@ export const WelcomeLandingView: React.FC<WelcomeLandingViewProps> = ({ onOpenAu
               <p className="eyebrow">Explainable AI & threat intelligence</p>
               <h2 className="text-3xl font-semibold sm:text-4xl">A verdict you can defend</h2>
               <p className="leading-relaxed text-slate-400">
-                Every score comes with its reasons. SHAP attribution shows which signals raised or lowered the risk,
+                Every score comes with its reasons. Each finding shows the points it added, the link model names its main clues,
                 link forensics break down each URL, and email header analysis exposes spoofed senders.
               </p>
               <ul className="space-y-3 text-sm text-slate-300">
-                {['Per-clue threat impact, in plain language', 'Entropy, TLD, domain age and brand-mismatch checks for every link', 'SPF, DMARC, Reply-To and Return-Path alignment', 'Ask the local AI copilot follow-up questions about any scan'].map((t) => (
+                {['Per-clue threat impact, in plain language', 'Website name, ending, age and fake-brand checks for every link', 'SPF, DMARC, Reply-To and Return-Path alignment', 'Ask the local AI copilot follow-up questions about any scan'].map((t) => (
                   <li key={t} className="flex gap-3"><ScanSearch className="mt-0.5 size-4 shrink-0 text-sky-300" />{t}</li>
                 ))}
               </ul>
@@ -263,10 +263,10 @@ export const WelcomeLandingView: React.FC<WelcomeLandingViewProps> = ({ onOpenAu
               <p className="truncate rounded-lg border border-line bg-ink-950/60 px-3 py-2 font-mono text-[12.5px] text-slate-300">https://sbi-kyc-verification.top/login</p>
               <div className="grid grid-cols-2 gap-2.5">
                 {[
-                  { k: 'Shannon entropy', v: '3.94', note: 'High randomness', bad: true },
-                  { k: 'Domain age', v: '4 days', note: 'Live RDAP', bad: true },
+                  { k: 'Brand name', v: 'Fake SBI', note: 'Not an SBI website', bad: true },
+                  { k: 'Domain age', v: '4 days', note: 'Public registry', bad: true },
                   { k: 'Suspicious TLD', v: '.top', note: 'High-risk extension', bad: true },
-                  { k: 'SSL certificate', v: 'Valid', note: 'Not a trust signal alone', bad: false },
+                  { k: 'Connection', v: 'HTTPS', note: 'Scam sites use it too', bad: false },
                 ].map((r) => (
                   <div key={r.k} className="rounded-xl border border-line bg-white/[0.02] p-3">
                     <p className="text-[11px] text-slate-500">{r.k}</p>

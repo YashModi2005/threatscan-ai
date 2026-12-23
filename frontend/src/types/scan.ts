@@ -32,7 +32,7 @@ export interface LinkThreat {
   mismatch: boolean;
   impersonated_brand?: string;
   excessive_subdomains?: boolean;
-  ssl_valid: boolean;
+  is_official?: boolean;
   risk_contribution: string;
 }
 
@@ -109,14 +109,21 @@ export interface TrendPoint {
   total: number;
 }
 
-export interface BenchmarkMetrics {
-  zero_day_ml_accuracy: number;
-  blocklist_baseline_accuracy: number;
-  zero_day_detection_lift: number;
+/** All scores are between 0 and 1. */
+export interface ModelScores {
+  accuracy: number;
   precision: number;
   recall: number;
   f1_score: number;
-  total_zero_day_domains_evaluated: number;
+}
+
+export interface BenchmarkMetrics extends ModelScores {
+  available: boolean;
+  test_samples: number;
+  /** [[safe kept, safe flagged], [phishing missed, phishing caught]] */
+  confusion_matrix: number[][];
+  unseen_websites: ModelScores;
+  baseline_logistic_regression: ModelScores;
 }
 
 export interface User {

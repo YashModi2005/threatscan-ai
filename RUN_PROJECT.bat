@@ -110,9 +110,9 @@ echo   * Main Web Application  : http://localhost:5200
 echo   * Admin Dashboard       : http://localhost:5200/admin
 echo   * Swagger API Docs      : http://localhost:8500/docs
 echo.
-echo   * Configured Admin Roles:
-echo     - admin@threatscan.ai  [Role: ADMIN]
-echo     - analyst@threatscan.ai [Role: ANALYST]
+echo   * Demo logins (first run once:  python backend\seed_demo.py):
+echo     - Admin : admin@threatscan.test   password  Admin@123
+echo     - User  : user@threatscan.test    password  User@1234
 echo ============================================================
 echo.
 echo Launching browser at http://localhost:5200/admin ...

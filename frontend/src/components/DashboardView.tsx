@@ -112,14 +112,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ user, recentScans,
         <StatCard label="Threats detected" value={summary ? stats.threats : null} icon={ShieldAlert} tone="rose" loading={scansLoading} hint="High or critical verdicts" />
         <StatCard label="Average risk score" value={total ? stats.avg : null} decimals={1} icon={Radar} tone="amber" loading={scansLoading} hint="Mean of your scan scores" />
         <StatCard
-          label="ML detection accuracy"
-          value={metrics?.zero_day_ml_accuracy ?? null}
+          label="Link model accuracy"
+          value={metrics?.available ? metrics.accuracy * 100 : null}
           decimals={1}
           suffix="%"
           icon={Cpu}
           tone="emerald"
           loading={metricsLoading}
-          hint={metrics ? `Benchmark on ${metrics.total_zero_day_domains_evaluated} zero-day domains` : 'Benchmark unavailable'}
+          hint={metrics?.available ? `Tested on ${metrics.test_samples.toLocaleString()} real links` : 'Model not loaded'}
           onClick={() => onNavigate('benchmark')}
         />
       </motion.div>

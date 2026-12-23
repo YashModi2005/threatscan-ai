@@ -23,8 +23,8 @@ ThreatScan AI is a real-time, explainable, multi-channel threat intelligence pla
 * **Frontend**: React 19.2.8, Vite 8.2.0, Tailwind CSS 4.3.3, Lucide React icons (Port 5200).
 * **Backend**: Python FastAPI 0.141.1, Uvicorn 0.52.0 ASGI server (Port 8500).
 * **Database & ORM**: SQLite 3, SQLAlchemy 2.0 async sessions (`threatscan.db`).
-* **Machine Learning**: XGBoost 3.3.0, Scikit-learn 1.9.0 (12-feature tabular URL classifier, 93.1% precision).
-* **Training Dataset**: UCI Phishing Websites Dataset (Dataset ID: 327, 11,055 records).
+* **Machine Learning**: XGBoost 3.3.0, Scikit-learn 1.9.0 (35-feature URL classifier: 90.4% accuracy on 3,772 test links, 85.8% on websites never seen in training).
+* **Training Dataset**: Hugging Face `pirocheto/phishing-url` (11,430 real links, half phishing).
 * **QR Matrix Forensics (Quishing)**: OpenCV 5.0.0.93, PyZbar 0.1.9.
 * **Domain Age Verification**: ICANN RDAP RESTful protocol via `httpx` async client.
 * **Email Forensics**: RFC 822 MIME parsing for SPF, DKIM, DMARC, and display-name spoofing.
@@ -91,7 +91,7 @@ threatscan-ai/
 │   │   ├── services/     # Business logic:
 │   │   │   ├── ml_fusion.py        # Score calculation and risk tiering
 │   │   │   ├── url_engine.py       # ICANN RDAP domain age & Shannon entropy
-│   │   │   ├── url_ml_model.py     # XGBoost 12-feature model inference
+│   │   │   ├── url_ml_model.py     # XGBoost 35-feature model inference
 │   │   │   ├── text_classifier.py  # Multilingual NLP smishing engine
 │   │   │   ├── qr_decoder.py       # OpenCV & PyZbar QR code decoder
 │   │   │   ├── email_parser.py     # SPF/DKIM/DMARC header analysis
@@ -116,10 +116,10 @@ threatscan-ai/
 │   ├── content/          # gmail-content-script.js (Injected Gmail DOM scanner & badges)
 │   └── popup/            # Extension toolbar popup interface
 └── ml_training/          # Model training pipeline
-    ├── train_url_model.py          # Script training XGBoost on 11,055 UCI domains
+    ├── train_url_model.py          # Trains XGBoost on 11,430 real links
     └── models/
         ├── url_risk_model.json     # Trained XGBoost model artifact
-        └── feature_schema.json     # 12-feature schema and evaluation metrics
+        └── feature_schema.json     # 35-feature schema and evaluation metrics
 ```
 
 ---

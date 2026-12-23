@@ -22,7 +22,9 @@ export const LinkThreatView: React.FC<{ links: LinkThreat[] }> = ({ links }) => 
   return (
     <motion.ul variants={stagger} initial="hidden" animate="show" className="space-y-4">
       {links.map((link, idx) => {
-        const highEntropy = link.entropy > ENTROPY_HIGH;
+        const highEntropy = link.entropy > ENTROPY_HIGH && !link.is_official;
+        const usesHttps = link.url.toLowerCase().startsWith('https:');
+        const isUpi = link.url.toLowerCase().startsWith('upi:');
         const young = link.domain_age_days != null && link.domain_age_days < 30;
         const risky = highEntropy || link.suspicious_tld || link.mismatch || young;
         return (
@@ -56,14 +58,15 @@ export const LinkThreatView: React.FC<{ links: LinkThreat[] }> = ({ links }) => 
               />
               <Metric
                 label="Domain age"
-                value={link.domain_age_days != null ? `${link.domain_age_verified ? '' : '~'}${link.domain_age_days.toLocaleString()} days` : 'Unknown'}
+                value={link.domain_age_days != null ? `${link.domain_age_days.toLocaleString()} days` : 'Unknown'}
                 bad={young}
-                note={link.domain_age_days == null ? 'RDAP lookup unavailable' : link.domain_age_verified ? 'Verified via live RDAP' : 'Estimated'}
+                note={link.domain_age_days == null ? 'No registration record found' : 'From the public domain registry'}
               />
               <Metric label="Top-level domain" value={link.suspicious_tld ? 'High-risk TLD' : 'Standard'} bad={link.suspicious_tld} note={link.domain} />
               <Metric label="Brand / text match" value={link.mismatch ? 'Mismatch' : 'Aligned'} bad={link.mismatch} note={link.impersonated_brand ? `Impersonates ${link.impersonated_brand}` : undefined} />
               <Metric label="Link shortener" value={link.is_shortener ? 'Yes' : 'No'} bad={link.is_shortener} />
-              <Metric label="SSL certificate" value={link.ssl_valid ? 'Valid' : 'Invalid / none'} bad={!link.ssl_valid} />
+              {!isUpi && <Metric label="Connection" value={usesHttps ? 'HTTPS (encrypted)' : 'HTTP (not encrypted)'} bad={!usesHttps} note={usesHttps ? 'Scam sites use HTTPS too' : undefined} />}
+              {link.is_official && <Metric label="Website owner" value="Known official site" />}
               {link.excessive_subdomains !== undefined && <Metric label="Subdomains" value={link.excessive_subdomains ? 'Excessive' : 'Normal'} bad={link.excessive_subdomains} />}
             </div>
           </motion.li>

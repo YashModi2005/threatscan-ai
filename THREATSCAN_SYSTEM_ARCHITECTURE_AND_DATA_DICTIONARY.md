@@ -147,6 +147,6 @@ Managed via **SQLAlchemy Async ORM** inside `threatscan.db`.
 ### PART C - RUNTIME DATA (not stored in the database)
 
 * **Email verification codes**: in-memory dict `EMAIL_OTP_STORE` in `backend/app/api/auth.py` with structure `{email: {otp_hash, full_name, password_hash, expires_at, attempts}}`
-* **Detection benchmark**: fixed values from `/metrics/benchmark` (`new_domain_accuracy` 94.8, `blocklist_accuracy` 41.2, `detection_lift` 53.6, `precision` 0.93, `recall` 0.96, `f1_score` 0.94, `domains_evaluated` 500)
+* **Link model scores**: `/metrics/benchmark` returns the scores saved by `ml_training/train_url_model.py` in `feature_schema.json` (`accuracy` 0.904, `precision` 0.897, `recall` 0.914, `f1_score` 0.905, `test_samples` 3,772, `unseen_websites.accuracy` 0.858)
 * **Incident report**: generated per request as PDF/JSON/Excel (`scan_id`, `file name`, `risk_tier`, `created time`); not stored
 * **Scam keywords**: computed at runtime from keyword lists in `text_classifier.py`

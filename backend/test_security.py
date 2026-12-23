@@ -22,6 +22,7 @@ os.environ["SMTP_PASSWORD"] = " "
 os.environ["ENVIRONMENT"] = "development"
 os.environ["ADMIN_EMAILS"] = "boss@security-check.test"
 os.environ["CORS_ORIGINS"] = "http://localhost:5200"
+os.environ["ACCESS_TOKEN_EXPIRE_MINUTES"] = "720"  # the renewal checks assume 12 hours, whatever backend/.env says
 os.environ["RATE_LIMIT_ASSISTANT_PER_USER"] = "2/3600"  # long window: a local LLM reply can take tens of seconds
 os.environ.pop("SECURITY_STORE", None)
 os.environ.pop("REDIS_URL", None)

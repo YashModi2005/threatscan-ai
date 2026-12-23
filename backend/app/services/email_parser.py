@@ -1,6 +1,13 @@
 import re
 from typing import Dict, Any, List
 
+from app.services.url_features import parse_url
+
+
+def _domain(address: str) -> str:
+    """mail.example.co.in and example.co.in belong to the same owner."""
+    return parse_url(address.rsplit("@", 1)[-1]).registered_domain if "@" in address else ""
+
 class EmailParserService:
     @staticmethod
     def parse_raw_email(raw_text: str) -> Dict[str, Any]:
@@ -15,14 +22,18 @@ class EmailParserService:
 
         for line in lines:
             if not line.strip():
-                # End of header section if double newline, but let's parse line by line
+                # A blank line ends the headers. The app puts typed From/Subject lines and a blank line in front
+                # of a pasted email, so with only those two seen, the real headers may still follow.
+                if headers.keys() - {"from", "subject"}:
+                    break
                 continue
             
             if re.match(r'^[A-Za-z0-9\-]+:', line):
                 parts = line.split(':', 1)
                 header_name = parts[0].strip().lower()
                 header_val = parts[1].strip()
-                headers[header_name] = header_val
+                # The first one counts: a "Reply-To:" line typed in the message body must not replace the real header
+                headers.setdefault(header_name, header_val)
                 current_header = header_name
                 if header_name == 'received':
                     received_hops.append(header_val)
@@ -32,8 +43,7 @@ class EmailParserService:
         from_header = headers.get('from', '')
         reply_to = headers.get('reply-to', '')
         return_path = headers.get('return-path', '')
-        spf_header = headers.get('received-spf', headers.get('authentication-results', ''))
-        
+
         # Regex to extract email addresses
         # The lookbehind starts matches only at a token boundary: without it a long header with no '@'
         # is rescanned from every position (quadratic, ~95 s for a 100 KB From: line)
@@ -66,9 +76,7 @@ class EmailParserService:
 
         # 2. Reply-To != From Address
         if reply_addr and from_addr and reply_addr.lower() != from_addr.lower():
-            from_domain = from_addr.split('@')[-1] if '@' in from_addr else ''
-            reply_domain = reply_addr.split('@')[-1] if '@' in reply_addr else ''
-            if from_domain != reply_domain:
+            if _domain(from_addr) != _domain(reply_addr):
                 mismatches.append({
                     "field": "Reply-To Header",
                     "from_val": from_addr,
@@ -78,34 +86,39 @@ class EmailParserService:
                 })
 
         # 3. Return-Path != From Address
-        if return_addr and from_addr and return_addr.lower() != from_addr.lower():
+        if return_addr and from_addr and _domain(return_addr) != _domain(from_addr):
             mismatches.append({
                 "field": "Return-Path Header",
                 "from_val": from_addr,
                 "target_val": return_addr,
                 "issue": f"Bounces/Return-Path '{return_addr}' mismatches sender '{from_addr}'",
-                "severity": "Medium"
+                "severity": "Low"  # normal for newsletters and companies that use a mailing service
             })
 
         # SPF / DMARC Status Parsing
-        spf_status = "NEUTRAL"
-        if "pass" in spf_header.lower():
-            spf_status = "PASS"
-        elif "fail" in spf_header.lower() or "softfail" in spf_header.lower():
-            spf_status = "FAIL"
+        # e.g. "Authentication-Results: mx.google.com; spf=fail ...; dkim=pass; dmarc=fail" or "Received-SPF: Fail (...)"
+        results = f"{headers.get('authentication-results', '')} {headers.get('arc-authentication-results', '')}".lower()
+        received_spf = headers.get('received-spf', '').lower()
+        spf = re.search(r'\bspf\s*=\s*(\w+)', results) or re.match(r'\s*(\w+)', received_spf)
+        spf_status = {"pass": "PASS", "fail": "FAIL", "softfail": "FAIL"}.get(spf.group(1) if spf else "", "NEUTRAL")
+        dmarc = re.search(r'\bdmarc\s*=\s*(\w+)', results)
+        dmarc_status = {"pass": "PASS", "fail": "FAIL"}.get(dmarc.group(1) if dmarc else "", "NONE")
 
-        dmarc_status = "NONE"
-        if "dmarc=pass" in spf_header.lower():
-            dmarc_status = "PASS"
-        elif "dmarc=fail" in spf_header.lower():
-            dmarc_status = "FAIL"
-
-        if spf_status == "FAIL":
+        if spf_status == "FAIL" and dmarc_status != "PASS":  # forwarded mail fails SPF but still passes DMARC
             mismatches.append({
                 "field": "SPF Verification",
                 "from_val": from_addr,
                 "target_val": "SPF Record",
                 "issue": "Sender server failed SPF domain authentication check",
+                "severity": "High"
+            })
+
+        if dmarc_status == "FAIL":
+            mismatches.append({
+                "field": "DMARC Verification",
+                "from_val": from_addr,
+                "target_val": "DMARC Policy",
+                "issue": "The sender's domain does not confirm that it sent this email",
                 "severity": "High"
             })
 

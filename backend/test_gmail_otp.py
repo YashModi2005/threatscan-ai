@@ -1,6 +1,6 @@
 import httpx
 
-BASE_URL = "http://127.0.0.1:8000/api/v1"
+BASE_URL = "http://127.0.0.1:8500/api/v1"
 
 def test_otp_flow():
     print("\n==========================================")
@@ -22,7 +22,8 @@ def test_otp_flow():
     print(f"Response: {data}")
     assert res.status_code == 200, f"Failed send-otp: {res.text}"
     otp_code = data.get("demo_otp")
-    print(f"Captured OTP Code: {otp_code}")
+    if not otp_code:
+        print("The code was not sent back, which is correct. Read it in the backend window or your email.")
 
     # Step 2: Test Valid OTP Verify
     if otp_code:

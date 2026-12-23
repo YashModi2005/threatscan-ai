@@ -119,7 +119,7 @@ echo [INFO] Using Python: %PY_EXE%
 :: -----------------------------------------------------------------------------
 echo.
 echo [2/6] Verifying backend dependencies...
-"%PY_EXE%" -c "import fastapi, uvicorn, xgboost, sqlalchemy, pydantic, shap, reportlab, openpyxl, httpx" >nul 2>nul
+"%PY_EXE%" -c "import fastapi, uvicorn, xgboost, sqlalchemy, greenlet, aiosqlite, pydantic, cv2, reportlab, openpyxl, httpx" >nul 2>nul
 if %ERRORLEVEL% neq 0 (
     echo [SETUP] Installing required packages from backend\requirements.txt...
     "%PY_EXE%" -m pip install --upgrade pip >nul 2>nul
@@ -154,8 +154,8 @@ echo.
 echo [4/6] Verifying SQLite threat intelligence database...
 if not exist "%BACKEND_DIR%\threatscan.db" (
     echo [SETUP] Initializing clean SQLite database schema (users, scans, metrics)...
-    "%PY_EXE%" -c "import asyncio, sys, os; sys.path.insert(0, r'%BACKEND_DIR%'); from app.core.database import init_db; asyncio.run(init_db())"
-    echo [INFO] Fresh database initialized successfully at backend\threatscan.db.
+    "%PY_EXE%" "%BACKEND_DIR%\seed_demo.py"
+    echo [INFO] Fresh database with demo logins created at backend\threatscan.db.
 ) else (
     echo [INFO] Existing database verified at backend\threatscan.db.
 )
@@ -187,10 +187,10 @@ echo   * Forensic Admin UI     : http://localhost:5200/admin
 echo   * Swagger REST API Docs : http://localhost:8500/docs
 echo   * Real-Time Metrics API : http://localhost:8500/api/v1/metrics/benchmark
 echo.
-echo   * Default Roles:
-echo     - Sign in or register as any user on the web interface.
-echo     - Admin access: configure ADMIN_EMAILS in backend\.env
-echo       (Default configured: admin@threatscan.ai, admin@example.com)
+echo   * Demo logins:
+echo     - Admin : admin@threatscan.test   password  Admin@123
+echo     - User  : user@threatscan.test    password  User@1234
+echo     - Not working? Run once:  "%PY_EXE%" backend\seed_demo.py
 echo ==============================================================================
 echo.
 echo Opening ThreatScan AI in your default web browser...

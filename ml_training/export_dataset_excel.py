@@ -47,7 +47,7 @@ print(f"\n[2/4] Saved CSV dataset ({len(df):,} rows) to:\n  -> {csv_path}")
 
 # ── Sheet 1: Benchmark Summary ──
 metrics_data = [
-    ("Project Name", "ThreatScan AI — Enterprise Multi-Channel Threat Intelligence"),
+    ("Project Name", "ThreatScan AI"),
     ("Course / Scope", "221601907 Capstone Project - II"),
     ("Dataset Name", "UCI Machine Learning Repository: Phishing Websites (ID: 327)"),
     ("Dataset Authors", "Rami M. Mohammad, Fadi Thabtah, Lee McCluskey (Univ. of Huddersfield)"),
@@ -60,11 +60,10 @@ metrics_data = [
     ("Class Balance", "6,157 Legitimate (55.7%) | 4,898 Phishing (44.3%)"),
     ("Machine Learning Algorithm", "Extreme Gradient Boosting (XGBoost - XGBClassifier)"),
     ("Model Hyperparameters", "n_estimators=120, max_depth=6, learning_rate=0.08, subsample=0.85, colsample_bytree=0.85"),
-    ("Evaluation Metric: Accuracy", "93.08% on held-out test split"),
+    ("Evaluation Metric: Accuracy", "93.08% (older model trained on this dataset; the app does not use it)"),
     ("Evaluation Metric: Precision", "91.73%"),
     ("Evaluation Metric: Recall", "92.76%"),
     ("Evaluation Metric: F1-Score", "92.24%"),
-    ("Zero-Day Detection Lift", "+53.6% accuracy advantage over traditional static blocklists (94.8% vs 41.2%)"),
     ("Explainability Method", "SHAP (SHapley Additive exPlanations) TreeExplainer")
 ]
 df_summary = pd.DataFrame(metrics_data, columns=["Parameter", "Value / Observation"])

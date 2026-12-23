@@ -10,7 +10,7 @@ export interface ExplainedFactor {
 /** Turns raw model feature names into plain-language clues (same mapping the previous UI used). */
 export const explainFactor = (shap: SHAPExplanation): ExplainedFactor => {
   const increasesRisk = shap.impact_direction === 'increases_risk' || shap.weight > 0;
-  const weight = Math.abs(shap.weight || 20);
+  const weight = Math.abs(shap.weight ?? 20);
   let title = (shap.feature_name || '').trim().replace(/Suspicious\s+Suspicious/gi, 'Suspicious');
   let description = (shap.plain_text || '').trim();
 

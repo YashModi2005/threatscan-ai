@@ -10,7 +10,7 @@ import { TypingDots } from '../ui/TypingDots';
 
 interface QA { question: string; answer: string; source: string; failed?: boolean }
 
-const quickQuestions = ['What specific risk was detected?', 'How should I protect my accounts?', 'Is this a zero-day phishing link?', 'Why was this risk tier assigned?'];
+const quickQuestions = ['What specific risk was detected?', 'How should I protect my accounts?', 'Is this a phishing link?', 'Why was this risk tier assigned?'];
 
 /** In-context Q&A about one scan; prepends the scan summary to each question (unchanged from the original flow). */
 export const ScanAssistantPanel: React.FC<{ scan: ScanResponse }> = ({ scan }) => {

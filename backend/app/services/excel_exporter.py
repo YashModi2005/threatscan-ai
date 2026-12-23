@@ -131,8 +131,8 @@ class ExcelExporterService:
             for r_idx, l in enumerate(links, 4):
                 ws2.cell(row=r_idx, column=1, value=l.get("domain", "N/A")).font = bold_data
                 ws2.cell(row=r_idx, column=2, value=l.get("url", "N/A")).font = data_font
-                age = l.get("domain_age_days")
-                age_text = f"{age} days (< 14 days Zero-Day)" if (age is not None and age < 14) else (f"{age} days" if age is not None else "Unknown / Private")
+                age = l.get("domain_age_days") if l.get("domain_age_verified") else None
+                age_text = f"{age} days (new, under 14 days)" if (age is not None and age < 14) else (f"{age} days" if age is not None else "Unknown")
                 ws2.cell(row=r_idx, column=3, value=age_text).font = bold_data
                 ws2.cell(row=r_idx, column=4, value=l.get("entropy", 0.0)).font = data_font
                 ws2.cell(row=r_idx, column=5, value=l.get("impersonated_brand") or "None").font = data_font

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Optional, List, Dict, Any
 import datetime
 
@@ -34,12 +34,21 @@ class LinkThreat(BaseModel):
     is_shortener: bool = False
     suspicious_tld: bool = False
     domain_age_days: Optional[int] = None
+    domain_age_verified: bool = False
     entropy: float = 0.0
     mismatch: bool = False
     impersonated_brand: Optional[str] = None
     excessive_subdomains: bool = False
-    ssl_valid: bool = True
+    is_official: bool = False
+    lure_words: List[str] = []
     risk_contribution: str
+
+    @model_validator(mode="after")
+    def hide_estimated_age(self):
+        # Scans saved by older versions hold an invented age when the lookup failed
+        if not self.domain_age_verified or self.domain.startswith("UPI ("):
+            self.domain_age_days, self.domain_age_verified = None, False
+        return self
 
 class SHAPExplanation(BaseModel):
     feature_name: str
@@ -106,11 +115,17 @@ class TrendPoint(BaseModel):
     high: int = 0
     total: int = 0
 
-class BenchmarkMetrics(BaseModel):
-    zero_day_ml_accuracy: float = 94.8
-    blocklist_baseline_accuracy: float = 41.2
-    zero_day_detection_lift: float = 53.6
-    precision: float = 0.93
-    recall: float = 0.96
-    f1_score: float = 0.94
-    total_zero_day_domains_evaluated: int = 500
+class ModelScores(BaseModel):
+    accuracy: float = 0.0
+    precision: float = 0.0
+    recall: float = 0.0
+    f1_score: float = 0.0
+
+
+class BenchmarkMetrics(ModelScores):
+    """Scores of the URL model, all between 0 and 1, written by ml_training/train_url_model.py."""
+    available: bool = False
+    test_samples: int = 0
+    confusion_matrix: List[List[int]] = []  # [[safe kept, safe flagged], [phishing missed, phishing caught]]
+    unseen_websites: ModelScores = ModelScores()
+    baseline_logistic_regression: ModelScores = ModelScores()
